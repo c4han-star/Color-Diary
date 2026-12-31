@@ -367,7 +367,11 @@
       const travel=useRef(null);
       const openFromHome = (m) => { if (leaving) return; setLeaving(m); travel.current=setTimeout(() => openMode(m), calmMotion.matches ? 0 : 340); };
       useEffect(() => { const back = () => {clearTimeout(travel.current);showMode(modeFromUrl())}; window.addEventListener('popstate', back); return () => window.removeEventListener('popstate', back); }, []);
-      const [lang, setLang]           = useState(() => window.__krisPreview || navigator.language.startsWith('zh') ? 'cn' : 'en');
+      const [lang, setLang]           = useState(() => {
+        if (window.__krisPreview) return 'cn';
+        try { const saved = localStorage.getItem('cd-lang'); if (saved === 'cn' || saved === 'en') return saved; } catch {}
+        return navigator.language.startsWith('zh') ? 'cn' : 'en';
+      });
       useEffect(() => { document.documentElement.lang = lang === 'cn' ? 'zh-CN' : 'en'; }, [lang]);
       const [showAbout, setShowAbout] = useState(false);
       const [showCoffee, setShowCoffee] = useState(false);
@@ -927,11 +931,11 @@
           <header className="hd">
             {mode !== 'home' && <button className="hd-brand" onClick={() => openMode('home')} aria-label={'Color Diary · ' + t.home} title={t.home}>
               <img src="assets/logo.webp" alt="" />
-              {mode !== 'diary' && <span className="brand-name" lang="en">Color Diary</span>}
+              <span className="brand-name" lang="en">Color Diary</span>
             </button>}
             <div className="hd-end">
               {mode !== 'home' && <PageTips key={mode} lang={lang} mode={mode} arrival={arrival}/>}
-              <div className="lang-switch" role="group" aria-label={lang === 'cn' ? '语言' : 'Language'}>
+              {mode === 'home' && <div className="lang-switch" role="group" aria-label={lang === 'cn' ? '语言' : 'Language'}>
                 {['cn','en'].map(code => (
                   <React.Fragment key={code}>
                     {code === 'en' && <span aria-hidden="true">/</span>}
@@ -939,10 +943,11 @@
                       aria-pressed={lang === code} onClick={() => {
                         if (lang === code) return;
                         setLang(code);
+                        try { localStorage.setItem('cd-lang', code); } catch {}
                       }}>{code.toUpperCase()}</button>
                   </React.Fragment>
                 ))}
-              </div>
+              </div>}
               <button className="btn btn-bare" onClick={() => setShowAbout(true)} aria-label={t.about}>{isMobile ? <Icon name="info" /> : t.about}</button>
               {mode === 'board' && viewW >= 900 && <button className="btn btn-main" style={{ marginLeft: 6 }} onClick={() => saveBoard.current?.()}><Icon name="save" size={18} />{t.exportBtn}</button>}
             </div>
