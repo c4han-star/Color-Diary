@@ -452,7 +452,7 @@ function Home({lang,onOpen,leaving,viewW,viewH}){
       </div>
       <div className="mail" style={box.mail}>
         <img className="post" src="assets/letter.webp" alt="" width="1154" height="1363" draggable="false"/>
-        <div className="imprint"><Postmark lang={lang} today={now}/><h1 aria-label={'Color Diary · '+GREETINGS[lang]}>{GREETINGS[lang]}</h1></div>
+        <div className="imprint"><Postmark lang={lang} today={now}/><h1 className="cd-sr">Color Diary</h1></div>
         <div className="doors" data-fx="page">{['cover','board'].map(id=><button key={id} className={'door '+id} onClick={()=>open(id)}>
           <span className="cd-sr">{t[id]}</span><PaperArt part={id} lang={lang}/>
         </button>)}</div>

@@ -36,7 +36,7 @@
     @keyframes cdFadeIn  { from { opacity: 0 } to { opacity: 1 } }
     @keyframes cdScaleIn { from { opacity: 0; transform: scale(0.94) } to { opacity: 1; transform: scale(1) } }
   </style>
-  <link rel="stylesheet" href="app.css?v=64" />
+  <link rel="stylesheet" href="app.css?v=67" />
 </head>
 <body>
   <div id="root"></div>
@@ -45,8 +45,8 @@
   <script src="stickers.js?v=46"></script>
   <script type="text/babel" src="ui.jsx?v=38"></script>
   <script type="text/babel" src="board.jsx?v=60"></script>
-  <script type="text/babel" src="home.jsx?v=60"></script>
-  <script type="text/babel" src="diary.jsx?v=49"></script>
+  <script type="text/babel" src="home.jsx?v=61"></script>
+  <script type="text/babel" src="diary.jsx?v=51"></script>
   <script type="text/babel">
     const CANVAS_W = 1000, CANVAS_H = 1400;
     function formatStamp(date, lang) {
@@ -54,7 +54,6 @@
       const month = date.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
       return lang === 'cn' ? [year, String(date.getMonth()+1).padStart(2, '0'), day].join('.') : [month, day, year].join(' ');
     }
-    const GREETINGS = { en: 'dear me,', cn: '亲爱的自己，' };
     const T = {
       en: {
         about: 'About', close: 'Close', home: 'Back to home', today: "today's color is",
@@ -928,7 +927,7 @@
           <header className="hd">
             {mode !== 'home' && <button className="hd-brand" onClick={() => openMode('home')} aria-label={'Color Diary · ' + t.home} title={t.home}>
               <img src="assets/logo.webp" alt="" />
-              <span className="brand-name" lang="en">Color Diary</span>
+              {mode !== 'diary' && <span className="brand-name" lang="en">Color Diary</span>}
             </button>}
             <div className="hd-end">
               {mode !== 'home' && <PageTips key={mode} lang={lang} mode={mode} arrival={arrival}/>}
@@ -944,14 +943,13 @@
                   </React.Fragment>
                 ))}
               </div>
-              {mode==='diary'&&<button className="btn btn-bare backup-open" aria-haspopup="dialog" onClick={()=>setBackup(true)}>{lang==='cn'?'备份':'Backup'}</button>}
               <button className="btn btn-bare" onClick={() => setShowAbout(true)} aria-label={t.about}>{isMobile ? <Icon name="info" /> : t.about}</button>
               {mode === 'board' && viewW >= 900 && <button className="btn btn-main" style={{ marginLeft: 6 }} onClick={() => saveBoard.current?.()}><Icon name="save" size={18} />{t.exportBtn}</button>}
             </div>
           </header>
 
           {mode === 'home' && <Home lang={lang} viewW={viewW} viewH={viewH} onOpen={openFromHome} leaving={leaving} />}
-          {mode === 'diary' && <Diary key={restoreKey} initial={arrival} revision={revision} lang={lang} viewW={viewW} viewH={viewH} archive={archive} onEntrySaved={savedEntry}/> }
+          {mode === 'diary' && <Diary key={restoreKey} onBackup={()=>setBackup(true)} initial={arrival} revision={revision} lang={lang} viewW={viewW} viewH={viewH} archive={archive} onEntrySaved={savedEntry}/> }
 
           {boardOpened && (
             <VisionBoard lang={lang} active={mode === 'board'} isMobile={isMobile} viewW={viewW} viewH={viewH} keyboardH={keyboardH}

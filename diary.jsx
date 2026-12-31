@@ -715,7 +715,7 @@ function DiaryBackup({lang,close,restored}){
 }
 
 
-function Diary({lang,viewW,viewH,archive,onEntrySaved,initial,revision}){
+function Diary({lang,viewW,viewH,archive,onEntrySaved,initial,revision,onBackup}){
   const now=useLocalMinute(),today=localDay(now),thisMonth=today.slice(0,7),t=DT[lang],cn=lang==='cn';
   const [month,setMonth]=useState(initial?.date.slice(0,7)||thisMonth),[edit,open]=useState(null),[view,setView]=useState(initial?.kind==='board'?'vision':initial?'album':'cal'),[page,turn]=useState(0);
   const [year,setYear]=useState(initial?.year||boardYear()),annual=view==='vision',scope=annual?'V'+year:month;
@@ -725,7 +725,7 @@ function Diary({lang,viewW,viewH,archive,onEntrySaved,initial,revision}){
   const remembered=useRef({diary:annual?'cal':view,dayPage:0,boardPage:0});
   const portrait=viewW<535||(viewW<680&&viewH>viewW);
   const reserved=(viewW<640?56:64)+(viewW<=900?50:0);
-  const available=viewH-reserved-(annual?(data?.list.length?132:82):(viewW<=900?208:162));
+  const available=viewH-reserved-(annual?(data?.list.length?132:82):(viewW<=900?212:172));
   const current=data?.scope===scope&&data?.term===refresh&&data?.rev===revision;
   const sample=current&&!annual&&demo;
   const entries=!current?[]:sample?demoEntries(month,lang):data.list;
@@ -809,11 +809,12 @@ function Diary({lang,viewW,viewH,archive,onEntrySaved,initial,revision}){
   const exportBtn=<button className="btn btn-bare" title={t.image} aria-label={t.image} onClick={saveImage} disabled={!current||!drawn}><Icon name="save" size={19}/></button>;
   const writeBtn=<button className="btn btn-main" disabled={!current||error==='failed'} onClick={writeToday}><Icon name="edit" size={16}/>{t.add}</button>;
   const uploadBtn=<button className="btn btn-main add-print" onClick={()=>pick.current?.click()} disabled={!current||error==='failed'}><Icon name="uploadPrint" size={18}/>{t.addBoard}</button>;
+  const backupBtn=<button className="preview-toggle" aria-haspopup="dialog" onClick={onBackup}>{cn?'备份':'Backup'}</button>;
   const pager=view!=='cal'&&pages>1?<div className="diary-nav spread-nav">{nav(t.before,()=>step(-1),'prev',page===0)}<span>{page+1} / {pages}</span>{nav(t.after,()=>step(1),'next',page>=pages-1)}</div>:null;
   return <>
     <nav className="book-sections" aria-label={cn?'选择手账':'Books'} data-fx="page">
-      <button aria-pressed={!annual} onClick={()=>chooseSection(false)}><Icon name="openBook" size={21}/>{t.title}</button>
-      <button aria-pressed={annual} onClick={()=>chooseSection(true)}><Icon name="sparkBook" size={21}/>{t.vision}</button>
+      <button aria-pressed={!annual} onClick={()=>chooseSection(false)}>{t.title}</button>
+      <button aria-pressed={annual} onClick={()=>chooseSection(true)}>{t.vision}</button>
     </nav>
     <main className={'diary-bg'+(annual?' showing-year':'')} style={{height:viewH-(viewW<640?56:64)-(small?50:0)}}>
     {annual?<input ref={pick} type="file" data-import="vision" accept="image/*" hidden onChange={e=>{importPrint(e.target.files?.[0]);e.target.value=''}}/>:
@@ -823,9 +824,9 @@ function Diary({lang,viewW,viewH,archive,onEntrySaved,initial,revision}){
         {nav(t.next,()=>go(moveMonth(month,1)),'next',month==='9999-12')}
       </div>
       <div className="view-pick" role="group" aria-label={cn?'本月日记的查看方式':'View this month’s diary'} data-fx="page">
-        {['cal','album'].map(v=><button key={v} aria-pressed={view===v} onClick={()=>changeView(v)}><Icon name={v==='cal'?'monthGrid':'prints'} size={16}/>{t[v]}</button>)}
+        {['cal','album'].map(v=><button key={v} aria-pressed={view===v} onClick={()=>changeView(v)}>{t[v]}</button>)}
       </div>
-      <div className="diary-actions">{n>0&&exportBtn}{writeBtn}</div>
+      <div className="diary-actions">{writeBtn}</div>
     </div>}
     <div className="diary-center">
       <div className={(annual?'diary-book annual-book':'diary-book')+(portrait?' single-leaf':'')} style={{width:bookW,aspectRatio:g.W+'/'+g.H}}
@@ -857,7 +858,7 @@ function Diary({lang,viewW,viewH,archive,onEntrySaved,initial,revision}){
     {!emptyUpload&&(!annual||current)&&<div className="diary-foot" style={{width}}>
       <div className="book-status" role="status">{error?<span role="alert">{t[error]} <button onClick={()=>refreshBook(r=>r+1)}>{t.retry}</button></span>:!current?'':annual?(cn?'点作品写下想法或更改年份':'Tap a board to add notes or change the year'):sample?t.sampleHint:n?counter:view==='cal'?t.hint:null}</div>
       {pager}
-      {annual?<div className="diary-actions">{n>0&&exportBtn}{uploadBtn}</div>:<button className="preview-toggle" data-fx="page" disabled={!current} onClick={()=>{example(!sample);turn(0);remembered.current.dayPage=0}}>{sample?t.exit:t.example}</button>}
+      {annual?<div className="diary-actions">{n>0&&exportBtn}{backupBtn}{uploadBtn}</div>:<div className="diary-actions foot-links">{n>0&&exportBtn}{backupBtn}<button className="preview-toggle" data-fx="page" disabled={!current} onClick={()=>{example(!sample);turn(0);remembered.current.dayPage=0}}>{sample?t.exit:t.example}</button></div>}
     </div>}
     {edit&&<DayEditor key={edit.key||edit.date} date={edit.date} lang={lang} entry={entry} initialFile={edit.file} annual={annual} year={year} siblings={data.list.filter(n=>n.date===edit.date)} switchTo={item=>openDay(edit.date,item)} close={()=>open(null)} commit={commit}/>}
   </main></>;
