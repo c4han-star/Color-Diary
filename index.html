@@ -3,10 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Color Diary — Cover Generator</title>
+  <title>Color Diary</title>
+  <link rel="icon" href="assets/logo.webp" />
+  <link rel="preload" as="image" href="assets/diary-books.webp" />
+  <link rel="preload" as="image" href="assets/letter.webp" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Courier+Prime:ital,wght@0,400;0,700;1,400&family=Caveat:wght@600;700&display=swap" rel="stylesheet" />
+  <link href="https://cdn.jsdelivr.net/npm/@chinese-fonts/yozai@3.0.0/dist/Yozai-Regular/result.css" rel="stylesheet" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/react@18/umd/react.production.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/react-dom@18/umd/react-dom.production.min.js"></script>
@@ -32,82 +36,94 @@
     @keyframes cdFadeIn  { from { opacity: 0 } to { opacity: 1 } }
     @keyframes cdScaleIn { from { opacity: 0; transform: scale(0.94) } to { opacity: 1; transform: scale(1) } }
   </style>
+  <link rel="stylesheet" href="app.css?v=64" />
 </head>
 <body>
   <div id="root"></div>
 
+  <script src="cutout.js?v=38"></script>
+  <script src="stickers.js?v=46"></script>
+  <script type="text/babel" src="ui.jsx?v=38"></script>
+  <script type="text/babel" src="board.jsx?v=60"></script>
+  <script type="text/babel" src="home.jsx?v=60"></script>
+  <script type="text/babel" src="diary.jsx?v=49"></script>
   <script type="text/babel">
-    const { useState, useRef, useEffect, useCallback } = React;
     const CANVAS_W = 1000, CANVAS_H = 1400;
-    const AUTO_DATE_EN = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' }).toUpperCase();
-    const AUTO_DATE_CN = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
-
+    function formatStamp(date, lang) {
+      const year = date.getFullYear(), day = String(date.getDate()).padStart(2, '0');
+      const month = date.toLocaleDateString('en-US', { month: 'short' }).toUpperCase();
+      return lang === 'cn' ? [year, String(date.getMonth()+1).padStart(2, '0'), day].join('.') : [month, day, year].join(' ');
+    }
+    const GREETINGS = { en: 'dear me,', cn: '亲爱的自己，' };
     const T = {
       en: {
-        about: 'ABOUT', close: 'CLOSE',
-        photo: 'Photo', upload: 'UPLOAD PHOTO / VIDEO', replace: 'REPLACE',
-        title: 'Title', titlePh: 'ENTER TITLE...',
-        date: 'Date', datePh: 'leave empty to hide', reset: 'RESET',
-        split: 'Split ratio', fontSize: 'Font size', bgColor: 'Background color',
-        fromPhoto: 'from photo', autoExtracted: 'auto-extracted', random: '↻ RANDOM',
+        about: 'About', close: 'Close', home: 'Back to home', today: "today's color is",
+        zoom:'Zoom', rotate:'Rotate', turn:'Rotate 90° clockwise', restore:'Reset photo', resetPhoto:'Reset',
+        photo: 'Photo', upload: 'Upload photo or video', replace: 'Replace',
+        title: 'Title', titlePh: 'Add a title',
+        date: 'Date', datePh: 'Leave empty to hide', reset: 'Today',
+        split: 'Split', fontSize: 'Text size', bgColor: 'Color',
+        random: 'Surprise me',
         grain: 'Grain', grainOff: 'OFF', grainOn: 'ON',
-        grad: 'Gradient', gradOff: 'OFF', gradOn: 'ON',
-        textColor: 'Text color', textColorAuto: 'AUTO', textColorManual: 'CUSTOM',
-        exportBtn: 'EXPORT AS PNG', exportNote: 'exports at full resolution',
-        exportVideoBtn: 'EXPORT AS VIDEO', exportVideoNote: 'records up to 5 sec · exports as .mp4',
-        recording: 'RECORDING…',
-        saveHint: 'LONG PRESS IMAGE TO SAVE',
-        uploadPrompt: 'UPLOAD A PHOTO OR VIDEO',
-        captionEmpty: `${CANVAS_W} × ${CANVAS_H} · CLICK OR DRAG TO UPLOAD`,
-        captionImage: 'DRAG TO REPOSITION · CLICK TO REPLACE',
-        dragHint: 'DRAG TO REPOSITION', dragHintTouch: 'TWO FINGERS TO REPOSITION',
-        captionImageTouch: 'TWO-FINGER DRAG · TAP TO REPLACE',
-        dropImage: 'DROP FILE',
+        grad: 'Second color', gradOff: 'OFF', gradOn: 'ON',
+        textColor: 'Text color', textColorAuto: 'Auto', textColorManual: 'Custom',
+        exportBtn: 'Save image', exportNote: 'Saved at full resolution',
+        exportVideoBtn: 'Save video', exportVideoNote: 'Up to 5 seconds, saved as .mp4',
+        recording: 'Recording…',
+        saveHint: 'Press and hold, then choose Save Image to add it to Photos.',
+        uploadPrompt: 'Tap to add a photo or video',
+        dragHint: 'Drag to move · Scroll to zoom', dragHintTouch: 'Pinch to zoom · Twist to rotate',
+        dropImage: 'Drop to add',
         socialLabel: 'Find me on',
+        coffeeTitle:'Support this little project', coffeeThanks:'Thank you!',
         coffeeLabel: 'Buy me a coffee ☕',
         coffeeNote: 'If this little tool helped you, you can support me here :)',
+        hello: "Hi, I’m Finnick.",
+        bio: "I’m a product designer who loves taking photos and making little things.",
         aboutText: [
-          "I'm a product designer who loves editing photos (and yes, I probably spend way too much time on Xiaohongshu and Instagram).",
-          "Lately, the whole color walk thing has been everywhere.\nThose split covers — half color, half photo — look like something you can just throw together.",
-          "I believed that.\nI was wrong.",
-          "Picking colors, adjusting the layout, aligning everything, then doing it all over again…\nBy the time one cover is done, so am I.",
-          "So I made a shortcut.",
-          "Upload a photo, and it takes care of the colors, the gradient, the layout — all the annoying parts.\nYou just pick your shot, drag a bit, type something, and export.",
-          "That's it.",
-          "Save the effort… and go back to scrolling Instagram."
+          "I’ve always liked remembering my days in colors.\nA shade of blue I stumbled across on a trip. A street glowing orange at dusk. Colors I can’t quite name but want to keep.",
+          "That’s how Color Diary began.",
+          "Pick a photo and Color Diary pulls out a palette, makes a gradient, and lays it all out. Play with the colors, move the photo around, and write a few lines. Little by little, you’ll have a diary in color.",
+          "The latest addition to Color Diary is the Vision Board.",
+          "I like the idea that a diary can hold a few hopes for the future alongside the stories we’ve already lived.",
+          "A place you want to visit. Something you want to learn. A life you’d love to live. Maybe just an ordinary afternoon with sunlight spilling into your room. Piece those little wishes together and leave them for your future self.",
+          "Maybe one day, you’ll be scrolling through your camera roll and realize you’ve taken a photo of a moment you once pinned to your vision board.",
+          "I hope Color Diary gives you one more reason to look around today, and one more thing to look forward to tomorrow."
         ]
       },
       cn: {
-        about: '关于', close: '关闭',
-        photo: '照片 / 视频', upload: '上传照片 / 视频', replace: '重新上传',
+        about: '关于', close: '关闭', home: '返回首页', today: '今天的颜色',
+        zoom:'缩放', rotate:'旋转', turn:'顺时针旋转 90°', restore:'复位照片', resetPhoto:'复位',
+        photo: '照片', upload: '上传照片 / 视频', replace: '重新上传',
         title: '标题', titlePh: '输入标题…',
-        date: '日期', datePh: '留空则不显示', reset: '重置',
+        date: '日期', datePh: '留空则不显示', reset: '今天',
         split: '分割比例', fontSize: '字体大小', bgColor: '背景颜色',
-        fromPhoto: '来自照片', autoExtracted: '自动提取', random: '↻ 随机',
+        random: '随机',
         grain: '颗粒', grainOff: '关', grainOn: '开',
-        grad: '渐变色', gradOff: '关', gradOn: '开',
+        grad: '第二种颜色', gradOff: '关', gradOn: '开',
         textColor: '文字颜色', textColorAuto: '自动', textColorManual: '自定义',
-        exportBtn: '导出 PNG', exportNote: '按原图分辨率导出',
+        exportBtn: '保存图片', exportNote: '按原图分辨率导出',
         exportVideoBtn: '导出视频', exportVideoNote: '最长录制 5 秒 · 导出为 .mp4',
         recording: '录制中…',
-        saveHint: '长按图片保存到相册',
+        saveHint: '长按图片，选择「保存图像」后到相册查看。',
         uploadPrompt: '上传照片或视频',
-        captionEmpty: `${CANVAS_W} × ${CANVAS_H} · 点击或拖拽上传`,
-        captionImage: '拖拽调整位置 · 点击重新上传',
-        dragHint: '拖拽调整位置', dragHintTouch: '双指拖动调整位置',
-        captionImageTouch: '双指拖动 · 点击换图',
+        dragHint: '拖动照片 · 滚轮缩放', dragHintTouch: '单指拖动 · 双指缩放和旋转',
         dropImage: '松开上传',
         socialLabel: '找到我',
+        coffeeTitle:'支持 Color Diary', coffeeThanks:'谢谢你！',
         coffeeLabel: '请我喝杯咖啡 ☕',
         coffeeNote: '如果觉得好用，可以请我喝杯咖啡～',
+        hello: "嗨，我是 Finnick。",
+        bio: "一名喜欢拍照，也喜欢做些小东西的产品设计师。",
         aboutText: [
-          "我是个很爱修图的产品设计师（也确实在小红书和 IG 上待太久了）。",
-          "最近 color walk 真的太火了。\n那种一半颜色一半照片的封面，看着像「随便做做就有了」。",
-          "我信了。\n然后被打脸了。",
-          "调色、找构图、对齐、再改一遍……\n一张图做完，人也差不多废了。",
-          "所以我做了个偷懒工具。",
-          "上传照片，它会帮你把配色、渐变、排版这些麻烦事都处理掉。\n你只需要选图、拖一拖、打点字、导出。",
-          "剩下的时间，拿去继续刷小红书就好。"
+          "我一直很喜欢用颜色记录生活。\n旅行时偶然遇见的蓝，傍晚路过的橘色街道，还有一些叫不上名字、却很想收藏起来的颜色。",
+          "于是有了 Color Diary。",
+          "选一张照片，Color Diary 会从中提取颜色，配好渐变，排好版。你可以调一调颜色，挪一挪画面，写下几句话，把喜欢的瞬间拼成自己的色彩日记。",
+          "最近，我又给 Color Diary 加了愿景板（Vision Board）。",
+          "我想，日记里除了已经发生的故事，也可以有一些对未来的憧憬。",
+          "想去的地方，想学会的事，想拥有的生活，甚至只是某个阳光洒进房间的平凡午后。把这些零零散散的期待拼在一起，留给未来的自己。",
+          "也许有一天，回头翻看时，你会发现曾经收藏在愿景板里的画面，已经悄悄出现在了自己的相册里。",
+          "希望 Color Diary 能让你多一个观察世界的理由，也多一份对明天的期待。"
         ]
       }
     };
@@ -129,6 +145,13 @@
       } catch { return '#1c1917'; }
     }
 
+    function coverInk(first,second) {
+      if (!second) return getTextColor(first);
+      const a=hexToRgb(first),b=hexToRgb(second);
+      const mid=['r','g','b'].map(k=>Math.round((a[k]+b[k])/2).toString(16).padStart(2,'0')).join('');
+      return getTextColor('#'+mid);
+    }
+
     function measureLines(ctx, text, maxW) {
       if (!text.trim()) return [];
       const words = text.split(' '); let line = '', lines = [];
@@ -140,24 +163,92 @@
       return lines;
     }
 
+    function setCoverFont(ctx, face, px) {
+      if (face === 'pen') {
+        ctx.font = '400 ' + px + 'px JournalPen, Caveat, "Bradley Hand", Yozai, "Kaiti SC", "STKaiti", KaiTi, cursive';
+        if ('letterSpacing' in ctx) ctx.letterSpacing = '-0.5px';
+        return;
+      }
+      if (face === 'sans') { ctx.font = `700 ${px}px "Helvetica Neue", Arial, "PingFang SC", sans-serif`; if ('letterSpacing' in ctx) ctx.letterSpacing = -px * 0.052 + 'px'; return; }
+      const serif = face === 'serif';
+      ctx.font = serif
+        ? `italic 400 ${px}px "Times New Roman", Yozai, "Kaiti SC", serif`
+        : `400 ${px}px "Courier Prime", "Courier New", monospace`;
+      if ('letterSpacing' in ctx) ctx.letterSpacing = (serif ? -px * 0.04 : 6) + 'px';
+    }
+
     function drawLines(ctx, lines, x, cy, lh) {
       const sy = cy - lines.length * lh / 2 + lh / 2;
       lines.forEach((l, i) => ctx.fillText(l, x, sy + i * lh));
       return sy + lines.length * lh - lh / 2;
     }
 
-    function addGrain(ctx, x, y, w, h, intensity) {
-      if (!intensity) return;
-      try {
-        const d = ctx.getImageData(x, y, w, h), px = d.data;
-        for (let i = 0; i < px.length; i += 4) {
-          const n = (Math.random() - 0.5) * intensity;
-          px[i]   = Math.min(255, Math.max(0, px[i]   + n));
-          px[i+1] = Math.min(255, Math.max(0, px[i+1] + n));
-          px[i+2] = Math.min(255, Math.max(0, px[i+2] + n));
+    // The original typewriter composition, shared by the preview, video and PNG.
+    function drawCoverCaption(ctx, height, scale, title, typeface, fontSize, date, ink, exporting = false) {
+      // Keep oversized optional faces within shallow color blocks.
+      if (typeface !== 'mono' || fontSize > 72) {
+        const available = height / scale;
+        while (fontSize > 12) {
+          ctx.save();
+          setCoverFont(ctx, typeface, fontSize);
+          const rows = measureLines(ctx, title || ' ', CANVAS_W * .7).length;
+          ctx.restore();
+          const bottom = available * .46 + rows * fontSize * .75;
+          if (bottom + (date ? 65 + fontSize * .42 : 5) < available && bottom < .92 * available) break;
+          fontSize -= 1;
         }
-        ctx.putImageData(d, x, y);
-      } catch(e) {}
+      }
+      ctx.save();
+      const width = Math.round(CANVAS_W * scale), cx = width / 2;
+      const size = Math.round(fontSize * scale);
+      ctx.fillStyle = ink;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      setCoverFont(ctx, typeface, size);
+      if (typeface === 'mono' && 'letterSpacing' in ctx) ctx.letterSpacing = Math.round(6 * scale) + 'px';
+      const lines = measureLines(ctx, title || ' ', width * .7);
+      const btm = drawLines(ctx, lines, cx, height * .46, exporting ? Math.round(size * 1.5) : size * 1.5);
+      if (date) {
+        const ry = btm + Math.round(32 * scale), half = Math.round(40 * scale);
+        ctx.strokeStyle = ink;
+        ctx.globalAlpha = .3;
+        ctx.lineWidth = Math.max(.5, scale * .5);
+        ctx.beginPath();
+        ctx.moveTo(cx - half, ry);
+        ctx.lineTo(cx + half, ry);
+        ctx.stroke();
+        ctx.font = '400 ' + Math.round(Math.max(14, Math.round(fontSize * .7)) * scale) + 'px "Courier Prime","Courier New",monospace';
+        if ('letterSpacing' in ctx) ctx.letterSpacing = Math.round(4 * scale) + 'px';
+        ctx.globalAlpha = .8;
+        ctx.fillText(date, cx, ry + Math.round(28 * scale));
+      }
+      ctx.restore();
+    }
+
+
+    // The same grain stays in place while dragging the photo and exporting.
+    let grainTile;
+    function addGrain(ctx,x,y,w,h,intensity) {
+      if (!intensity) return;
+      if (!grainTile) {
+        grainTile = document.createElement('canvas');
+        grainTile.width = grainTile.height = 640;
+        const p=grainTile.getContext('2d'), data=p.createImageData(640,640);
+        const random=boardRng(147);
+        for (let i=0;i<data.data.length;i+=4) {
+          const n=random()*255;
+          data.data[i]=data.data[i+1]=data.data[i+2]=n;
+          data.data[i+3]=255;
+        }
+        p.putImageData(data,0,0);
+      }
+      const step=1.65*w/CANVAS_W;
+      ctx.save();
+      ctx.translate(x,y);ctx.scale(step,step);
+      ctx.globalAlpha=intensity/255;
+      ctx.fillStyle=ctx.createPattern(grainTile,'repeat');
+      ctx.fillRect(0,0,w/step,h/step);
+      ctx.restore();
     }
 
     function drawGradBlock(ctx, color, x, y, w, h, grain, color2) {
@@ -175,67 +266,155 @@
       addGrain(ctx, x, y, w, h, grain);
     }
 
-    function ColorPicker({ color, onChange, onRandom, palette, label, randomLabel }) {
-      return (
-        <div className="flex items-start gap-3">
-          <div className="flex items-center gap-3 flex-1">
-            <div className="relative w-10 h-7 border border-stone-300 overflow-hidden flex-shrink-0">
-              <input type="color" value={color} onChange={e => onChange(e.target.value)}
-                className="absolute -inset-1 opacity-0 cursor-pointer"
-                style={{ width: 'calc(100% + 8px)', height: 'calc(100% + 8px)' }} />
-              <div className="absolute inset-0 pointer-events-none" style={{ background: color }} />
-            </div>
-            <span className="text-xs text-stone-600 font-mono tracking-widest">{color.toUpperCase()}</span>
-            {label && <span className="text-xs text-stone-400">{label}</span>}
-          </div>
-          {onRandom && (
-            <div className="flex flex-col items-end gap-1.5 flex-shrink-0">
-              <button onClick={onRandom}
-                className="text-xs text-stone-400 hover:text-stone-800 transition-colors tracking-widest">
-                {randomLabel || '↻ RANDOM'}
-              </button>
-              {palette && palette.length > 0 && (
-                <div className="flex gap-1">
-                  {palette.map((c, i) => (
-                    <button key={i} onClick={() => onChange(c)} title={c}
-                      className={`w-5 h-5 flex-shrink-0 border transition-all ${color === c ? 'border-stone-500' : 'border-transparent hover:border-stone-300'}`}
-                      style={{ background: c }} />
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      );
+    // A download request or share sheet does not confirm a write to a device.
+    async function savePng(canvas, filename, mobile) {
+      try {
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+        if (!blob) return {route:'error'};
+        if (mobile) {
+          try {
+            const file = new File([blob], filename, {type:blob.type});
+            if (navigator.share && navigator.canShare?.({files:[file]})) {
+              await navigator.share({files:[file], title:filename});
+              return {route:'shared'};
+            }
+          } catch (e) {
+            if (e.name === 'AbortError') return {route:'cancelled'};
+          }
+          return {route:'preview', url:URL.createObjectURL(blob)};
+        }
+        const url=URL.createObjectURL(blob);
+        const link=document.createElement('a');
+        link.href=url;link.download=filename;
+        document.body.appendChild(link);
+        try {link.click()} finally {
+          document.body.removeChild(link);
+          setTimeout(()=>URL.revokeObjectURL(url),30000);
+        }
+        return {route:'download',filename};
+      } catch {return {route:'error'}}
     }
 
-    function Section({ label, value, children }) {
-      return (
-        <div>
-          <div className="flex items-baseline justify-between mb-1.5">
-            <span className="text-xs text-stone-400 uppercase" style={{ letterSpacing: '0.14em' }}>{label}</span>
-            {value && <span className="text-xs text-stone-400">{value}</span>}
-          </div>
-          {children}
+    function SaveNotice({receipt:r,lang,jump,close,label}){
+      const cn=lang==='cn', t=DT[lang];
+      const target=r.year?(cn?r.year+' 年度愿景册':r.year+' vision boards'):(cn?'日记本 · '+r.date:'My diary · '+r.date);
+      const archiveLine=r.failed?t.failArchive:r.key?(cn?'已保存到 '+target+'（本浏览器）':'Saved in this browser · '+target):'';
+      const deviceLine={
+        download:downloadHint(lang,r.filename),
+        shared:cn?'选「保存图像」后到相册查看，选「存储到文件」后到所选文件夹查看。':'If you chose Save Image, check Photos. For Save to Files, check the folder you chose.',
+        error:cn?'图片导出失败，请重试。':'Image export failed. Please try again.'
+      }[r.route];
+      if(!archiveLine&&!deviceLine)return null;
+      return <aside className="archive-note" role="status" aria-atomic="true">
+        <div className="save-details">
+          {deviceLine&&<span>{deviceLine}</span>}
+          {archiveLine&&<span>{archiveLine}</span>}
         </div>
-      );
+        {r.key&&r.kind!=='diary'&&<button onClick={jump}>{t.view}</button>}
+        <button onClick={close} aria-label={label}><Icon name="close" size={15}/></button>
+      </aside>;
     }
+
+    window.__krisPreview=location.hash==='#kris'||location.hash==='#pages'||(!!window.self && window.self!==window.top && !location.hash);
+    const initialCrop = {zoom:1, angle:0, x:null, y:null};
+    const limitCrop = (n,min,max) => Math.min(max,Math.max(min,n));
+    const wrapDegrees = n => n > 180 ? n-360 : n < -180 ? n+360 : n;
+
+    // Image-space coordinates keep the same subject under the frame centre.
+    // Project the crop bounds onto the rotated image axes to avoid bare corners.
+    function coverFrame(image, split, crop) {
+      const iw=image.videoWidth || image.naturalWidth || image.width;
+      const ih=image.videoHeight || image.naturalHeight || image.height;
+      const w=CANVAS_W, h=CANVAS_H-Math.round(CANVAS_H*split);
+      const rad=crop.angle*Math.PI/180, cos=Math.cos(rad), sin=Math.sin(rad);
+      const spanX=Math.abs(w*cos)+Math.abs(h*sin);
+      const spanY=Math.abs(w*sin)+Math.abs(h*cos);
+      const k=Math.max(spanX/iw,spanY/ih)*crop.zoom;
+      const dw=iw*k, dh=ih*k;
+      const mx=Math.min(.5,spanX/(2*dw)), my=Math.min(.5,spanY/(2*dh));
+      const focus=.5+((image.coverFocusY ?? .5)-.5)*(1-h/(ih*Math.max(w/iw,h/ih)));
+      const x=limitCrop(crop.x ?? .5,mx,1-mx), y=limitCrop(crop.y ?? focus,my,1-my);
+      return {cos,sin,rad,dw,dh,x,y,k,mx,my,w,h};
+    }
+    function moveCrop(image,split,before,change,from,to) {
+      const a=coverFrame(image,split,before);
+      const next={...before,zoom:limitCrop(change.zoom ?? before.zoom,1,5),angle:wrapDegrees(change.angle ?? before.angle)};
+      const b=coverFrame(image,split,next);
+      const x=a.x+(a.cos*from.x+a.sin*from.y)/a.dw-(b.cos*to.x+b.sin*to.y)/b.dw;
+      const y=a.y+(a.cos*from.y-a.sin*from.x)/a.dh-(b.cos*to.y-b.sin*to.x)/b.dh;
+      return {...next,x:limitCrop(x,b.mx,1-b.mx),y:limitCrop(y,b.my,1-b.my)};
+    }
+    function paintCoverMedia(ctx,image,split,crop,width,top,height) {
+      const f=coverFrame(image,split,crop);
+      ctx.save();
+      ctx.beginPath();ctx.rect(0,top,width,height);ctx.clip();
+      ctx.translate(width/2,top+height/2);
+      ctx.scale(width/f.w,height/f.h);
+      ctx.rotate(f.rad);
+      ctx.imageSmoothingQuality='high';
+      ctx.drawImage(image,-f.x*f.dw,-f.y*f.dh,f.dw,f.dh);
+      ctx.restore();
+    }
+
 
     function App() {
-      const [lang, setLang]           = useState('en');
+      const modeFromUrl = () => ({ '#board': 'board', '#cover': 'cover', '#diary': 'diary' }[location.hash] || (window.__krisPreview?'board':'home'));
+      const [mode, setMode] = useState(modeFromUrl);
+      const [boardOpened, setBoardOpened] = useState(mode === 'board'); // mount on first visit, then keep its state
+      const [leaving, setLeaving] = useState(null);
+      const saveBoard = useRef(null);
+      const showMode = (m) => { ++serial.current; if(m!=='diary')setArrival(null);setReceipt(null);setMode(m); setLeaving(null); if (m === 'board') setBoardOpened(true); };
+      const openMode = (m) => { if (m === mode) return; try { history.pushState(null, '', m === 'home' ? location.href.split('#')[0] : '#' + m); } catch {} showMode(m); };
+      const travel=useRef(null);
+      const openFromHome = (m) => { if (leaving) return; setLeaving(m); travel.current=setTimeout(() => openMode(m), calmMotion.matches ? 0 : 340); };
+      useEffect(() => { const back = () => {clearTimeout(travel.current);showMode(modeFromUrl())}; window.addEventListener('popstate', back); return () => window.removeEventListener('popstate', back); }, []);
+      const [lang, setLang]           = useState(() => window.__krisPreview || navigator.language.startsWith('zh') ? 'cn' : 'en');
+      useEffect(() => { document.documentElement.lang = lang === 'cn' ? 'zh-CN' : 'en'; }, [lang]);
       const [showAbout, setShowAbout] = useState(false);
       const [showCoffee, setShowCoffee] = useState(false);
+      const [backup,setBackup]=useState(false),[restoreKey,newBook]=useState(0);
+      const aboutRef = useRef(null);
+      useEffect(() => {
+        if (!showAbout) return;
+        const previous = document.activeElement;
+        const panel = showCoffee ? document.querySelector('.coffee-modal') : aboutRef.current;
+        panel?.querySelector?.('button')?.focus({ preventScroll: true });
+        function keys(e) {
+          if (!panel) return;
+          e.stopPropagation();
+          if (e.key === 'Escape') {
+            if (showCoffee) setShowCoffee(false);
+            else setShowAbout(false);
+          }
+          if (e.key !== 'Tab') return;
+          const all = panel.querySelectorAll('button:not(:disabled),a[href],[tabindex="0"]');
+          const first = all[0], last = all[all.length - 1];
+          if (!panel.contains(document.activeElement) || document.activeElement === (e.shiftKey ? first : last)) {
+            e.preventDefault();
+            (e.shiftKey ? last : first)?.focus();
+          }
+        }
+        document.addEventListener('keydown', keys, true);
+        return () => {
+          document.removeEventListener('keydown', keys, true);
+          previous?.focus?.({ preventScroll: true });
+        };
+      }, [showAbout, showCoffee]);
+
       const t = T[lang];
-      const AUTO_DATE = lang === 'en' ? AUTO_DATE_EN : AUTO_DATE_CN;
+      const AUTO_DATE = new Date().toLocaleDateString(lang === 'cn' ? 'zh-CN' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' }).toUpperCase();
 
       const [image, setImage]         = useState(null);
-      const [title, setTitle]         = useState('Turn moments into color.');
+      const [customTitle, setTitle]   = useState(null);
+      const title = customTitle ?? 'Turn moments into color.';
+      const [typeface, setTypeface]   = useState('mono');
       const [split, setSplit]         = useState(0.5);
       const [fontSize, setFontSize]   = useState(26);
-      const [bgColor, setBgColor]     = useState('#c9bba8');
-      const [palette, setPalette]     = useState([]);
-      const [pan, setPan]             = useState({ x: 0, y: 0 });
-      const [dateText, setDateText]   = useState(AUTO_DATE_EN);
+      const [bgColor, setBgColor]     = useState('#003157');
+      const [palette, setPalette]     = useState(['#003157','#97bcd6','#213228','#c19581','#6f8895','#f6e6ca']);
+      const [crop,setCrop] = useState(initialCrop);
+      const [customDate, setDateText] = useState(null);
+      const dateText = customDate ?? AUTO_DATE;
       const [sourceType, setSourceType] = useState(null);
       const [isExporting, setIsExporting] = useState(false);
       const [showPanHint, setShowPanHint] = useState(false);
@@ -245,22 +424,33 @@
 
       const [activeTab, setActiveTab] = useState('photo');
       const [savedImgUrl, setSavedImgUrl] = useState(null);
-      const [photoZoom, setPhotoZoom] = useState(1);
-      const [rotation, setRotation]   = useState(0);
-      const [grainEnabled, setGrainEnabled] = useState(false);
-      const [grainIntensity, setGrainIntensity] = useState(30);
-      const [gradMode, setGradMode]   = useState(false);
-      const [bgColor2, setBgColor2]   = useState('#f0e6d3');
+      const [grainEnabled, setGrainEnabled] = useState(true);
+      const [grainIntensity, setGrainIntensity] = useState(76);
+      const [gradMode, setGradMode]   = useState(true);
+      const [bgColor2, setBgColor2]   = useState('#97bcd6');
       const [textColor, setTextColor] = useState(null); // null = auto
       const [inputFocused, setInputFocused] = useState(false);
 
       const canvasRef = useRef(null), fileRef = useRef(null), wrapRef = useRef(null);
-      const ps = useRef({ on: false, sx: 0, sy: 0, spx: 0, spy: 0, moved: false, inImg: false, dragActive: false });
+      const panelRef = useRef(null);
       const animRef = useRef(null);
-      const longPressTimer = useRef(null);
       const touches = useRef({});
-      const lastPinch = useRef(null);
       const videoElRef = useRef(null); // keeps video element in DOM for iOS canvas drawImage
+
+      // The editor demo stays independent of the fixed home photo.
+      useEffect(() => {
+        if (mode !== 'cover' || image) return;
+        let live = true;
+        const img=new Image();
+        // Keep the bench in view even when the lower window is shallow.
+        img.coverFocusY=.705;
+        img.onload=()=>{if(live)setImage(current=>current||img)};
+        img.onerror=()=>scenesReady.then(()=>{
+          if(live && sceneImages.meadow)setImage(current=>current||sceneImages.meadow);
+        });
+        img.src = `assets/waterfront.webp`;
+        return () => { live = false; };
+      }, [mode, image]);
 
       const [viewW, setViewW] = useState(window.innerWidth);
       const [viewH, setViewH] = useState(window.visualViewport?.height ?? window.innerHeight);
@@ -284,16 +474,30 @@
       }, []);
       const isMobile = viewW < 640;
       // Fixed dark workspace height: 57% of usable viewport (below ~54px header)
-      const darkAreaH = isMobile ? Math.max(220, Math.round((viewH - 56) * 0.5)) : 0;
+      const darkAreaH = isMobile ? Math.max(220, Math.round((viewH - 56) * 0.54)) : 0;
       // Fixed bottom overlay height (export row ~52 + tab bar ~48 + panel)
       const bottomH = isMobile ? Math.max(120, viewH - 56 - darkAreaH) : 0;
       // Card occupies 83% of dark area height — slightly larger default, visible dark border
       const PW = isMobile
-        ? Math.round(darkAreaH * 0.83 * CANVAS_W / CANVAS_H)
-        : 400;
+        ? Math.round(darkAreaH * 0.92 * CANVAS_W / CANVAS_H)
+        : Math.round(Math.max(320, Math.min(540, viewW - 460, (viewH - 190) * CANVAS_W / CANVAS_H)));
       const PH = Math.round(PW / CANVAS_W * CANVAS_H);
 
-      useEffect(() => { document.fonts.ready.then(() => setFontsReady(true)); }, []);
+      useEffect(() => {
+        const fonts = document.fonts;
+        if (!fonts) { setFontsReady(true); return; }
+        Promise.allSettled([fonts.load('26px "Courier Prime"'), fonts.load('36px JournalPen'), fonts.load('28px Postmark')])
+          .then(() => setFontsReady(true));
+      }, []);
+      // Repaint when a newly typed CJK glyph or an optional face finishes loading.
+      const [fontRevision, refreshType] = useState(0);
+      useEffect(() => {
+        if (mode !== 'cover' || !document.fonts) return;
+        const loaded = () => refreshType(n => n + 1);
+        document.fonts.addEventListener('loadingdone', loaded);
+        if (typeface === 'pen' && /[\u4E00-\u9FFF]/.test(title)) document.fonts.load('32px Yozai', title).catch(() => {});
+        return () => document.fonts.removeEventListener('loadingdone', loaded);
+      }, [mode, typeface, title]);
 
       const draw = useCallback(() => {
         const canvas = canvasRef.current; if (!canvas) return;
@@ -304,24 +508,9 @@
         drawGradBlock(ctx, bgColor, 0, 0, CANVAS_W, topH, grainEnabled ? Math.round(grainIntensity * 0.5) : 0, gradMode ? bgColor2 : null);
 
         if (image) {
-          // videoWidth/videoHeight for <video>, naturalWidth for <img>
-          const iw = image.videoWidth  || image.naturalWidth  || image.width;
-          const ih = image.videoHeight || image.naturalHeight || image.height;
-          const ia = iw / ih, ta = CANVAS_W / botH;
-          let baseW, baseH;
-          if (ia > ta) { baseH = botH; baseW = baseH * ia; }
-          else          { baseW = CANVAS_W; baseH = baseW / ia; }
-          const dw = baseW * photoZoom, dh = baseH * photoZoom;
-          const dx = (CANVAS_W - dw) / 2 + pan.x;
-          const dy = topH + (botH - dh) / 2 + pan.y;
-          const cx = CANVAS_W / 2, cy = topH + botH / 2;
-          ctx.save();
-          ctx.beginPath(); ctx.rect(0, topH, CANVAS_W, botH); ctx.clip();
-          ctx.translate(cx, cy); ctx.rotate(rotation * Math.PI / 180); ctx.translate(-cx, -cy);
-          ctx.drawImage(image, dx, dy, dw, dh);
-          ctx.restore();
+          paintCoverMedia(ctx,image,split,crop,CANVAS_W,topH,botH);
         } else {
-          ctx.fillStyle = '#b8afa6';
+          ctx.fillStyle = '#e4e0d8';
           ctx.fillRect(0, topH, CANVAS_W, botH);
           ctx.fillStyle = 'rgba(28,25,23,0.4)';
           ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -329,30 +518,10 @@
           ctx.fillText(t.uploadPrompt, CANVAS_W / 2, topH + botH / 2);
         }
 
-        const tc = textColor ?? getTextColor(bgColor);
-        ctx.fillStyle = tc; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.font = `400 ${fontSize}px "Courier Prime","Courier New",monospace`;
-        if ('letterSpacing' in ctx) ctx.letterSpacing = '6px';
-        const lines = measureLines(ctx, title || ' ', CANVAS_W * 0.7);
-        const btm = drawLines(ctx, lines, CANVAS_W / 2, topH * 0.46, fontSize * 1.5);
+        drawCoverCaption(ctx, topH, 1, title, typeface, fontSize, dateText, textColor ?? coverInk(bgColor,gradMode ? bgColor2 : null));
+      }, [image, bgColor, bgColor2, gradMode, title, split, fontSize, crop, dateText, lang, grainEnabled, grainIntensity, textColor, typeface]);
 
-        if (dateText) {
-          const ry = btm + 32;
-          ctx.strokeStyle = tc; ctx.globalAlpha = 0.3; ctx.lineWidth = 0.5;
-          ctx.beginPath(); ctx.moveTo(CANVAS_W/2 - 40, ry); ctx.lineTo(CANVAS_W/2 + 40, ry); ctx.stroke();
-          ctx.globalAlpha = 1;
-
-          ctx.font = `400 ${Math.max(14, Math.round(fontSize * 0.7))}px "Courier Prime","Courier New",monospace`;
-          if ('letterSpacing' in ctx) ctx.letterSpacing = '4px';
-          ctx.fillStyle = tc;
-          ctx.globalAlpha = 0.55;
-          ctx.fillText(dateText, CANVAS_W / 2, ry + 28);
-          ctx.globalAlpha = 1;
-          if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-        }
-      }, [image, bgColor, bgColor2, gradMode, title, split, fontSize, pan, dateText, lang, photoZoom, rotation, grainEnabled, grainIntensity, textColor]);
-
-      useEffect(() => { draw(); }, [draw, fontsReady]);
+      useEffect(() => { draw(); }, [draw, fontsReady, fontRevision]);
 
       const load = useCallback(async (file) => {
         if (!file) return;
@@ -365,11 +534,12 @@
         const url = URL.createObjectURL(file);
 
         const afterLoad = async (el, type) => {
-          setImage(el); setSourceType(type); setPan({ x: 0, y: 0 }); setPhotoZoom(1); setRotation(0);
+          setImage(el); setSourceType(type); setCrop(initialCrop);
           clearTimeout(hintTimer.current);
           setShowPanHint(true);
           hintTimer.current = setTimeout(() => setShowPanHint(false), 2500);
 
+          setPalette([]);
           const doExtract = async (src) => {
             try {
               const p = await Vibrant.from(src).getPalette();
@@ -377,7 +547,11 @@
               const colors = keys.map(k => p[k]?.hex).filter(Boolean);
               setPalette(colors);
               const v = p.Vibrant ?? p.LightVibrant ?? p.Muted;
-              if (v) setBgColor(v.hex);
+              if (v) {
+                setBgColor(v.hex);
+                const end=[p.LightVibrant,p.LightMuted,p.Muted,p.DarkMuted].find(c=>c && c.hex!==v.hex);
+                if(end)setBgColor2(end.hex);
+              }
             } catch (e) {}
           };
 
@@ -436,6 +610,40 @@
         return () => cancelAnimationFrame(animRef.current);
       }, [sourceType, image, draw]);
 
+      const [arrival,setArrival]=useState(null),[receipt,setReceipt]=useState(null),[revision,bump]=useState(0);
+      const serial=useRef(0);
+      // Keep the device destination and the browser archive result independent.
+      const archive=useCallback(async (canvas,kind,year,filename,mobile)=>{
+        const id=++serial.current;
+        setReceipt(null);
+        const report=part=>{
+          if(id!==serial.current)return;
+          setReceipt(prev=>({...prev,kind,year,...part}));
+        };
+        if(filename)savePng(canvas,filename,mobile).then(({url,...result})=>{
+          if(id!==serial.current){if(url)URL.revokeObjectURL(url);return}
+          if(url)setSavedImgUrl(url);
+          report(result);
+        });
+        if(kind==='diary')return;
+        try{
+          const {key,date}=await archivePrint(canvas,kind,year);
+          bump(r=>r+1);
+          report({key,date});
+        }catch{report({failed:true})}
+      },[]);
+      const savedEntry=row=>{
+        ++serial.current;
+        setReceipt({kind:'diary',key:row.key,date:row.date,year:row.year});
+      };
+      useEffect(()=>{
+        if(!receipt||savedImgUrl)return;
+        const timer=setTimeout(()=>setReceipt(null),receipt.failed?11000:8500);
+        return ()=>clearTimeout(timer);
+      },[receipt,savedImgUrl]);
+      const jumpToPrint=()=>{setArrival(receipt);openMode('diary')};
+
+
       const exportVideo = useCallback(async () => {
         if (!image || sourceType !== 'video' || isExporting) return;
         setIsExporting(true);
@@ -482,6 +690,7 @@
             a.href = URL.createObjectURL(blob);
             a.download = stem + '.mp4';
             a.click();
+          archive(canvasRef.current,'cover');
             setIsExporting(false);
             return;
           } catch(e) { console.warn('WebCodecs failed, falling back', e); }
@@ -499,138 +708,71 @@
           a.href = URL.createObjectURL(blob);
           a.download = stem + (mimeType.includes('mp4') ? '.mp4' : '.webm');
           a.click();
+          archive(canvasRef.current,'cover');
           setIsExporting(false);
         };
         recorder.start();
         setTimeout(() => recorder.stop(), durationSec * 1000);
-      }, [image, sourceType, isExporting, title]);
+      }, [image, sourceType, isExporting, title, archive]);
 
-      // Clamp pan so photo never exposes empty space (both axes, zoom-aware)
-      const clampPan = useCallback((nx, ny, zoom) => {
-        if (!image) return { x: nx, y: ny };
-        const iw = image.videoWidth  || image.naturalWidth  || image.width;
-        const ih = image.videoHeight || image.naturalHeight || image.height;
-        const botH = CANVAS_H - Math.round(CANVAS_H * split);
-        const ta = CANVAS_W / botH, ia = iw / ih;
-        let sw, sh;
-        if (ia > ta) { sh = ih / zoom; sw = sh * ta; }
-        else          { sw = iw / zoom; sh = sw / ta; }
-        const maxX = (iw - sw) / 2;
-        const maxY = (ih - sh) / 2;
-        return {
-          x: Math.max(-maxX, Math.min(maxX, nx)),
-          y: Math.max(-maxY, Math.min(maxY, ny)),
+      const photoPoint = (e,el) => {
+        const rect=el.getBoundingClientRect();
+        const y=(e.clientY-rect.top)*CANVAS_H/rect.height;
+        const top=Math.round(CANVAS_H*split);
+        return {x:((e.clientX-rect.left)/rect.width-.5)*CANVAS_W,y:y-(CANVAS_H+top)/2,inside:y>=top};
+      };
+      const showPhotoControls=()=>{
+        if(isMobile)setActiveTab('photo');
+        if(panelRef.current)panelRef.current.scrollTop=0;
+      };
+      const readGesture=()=>{
+        const [a,b]=Object.values(touches.current);
+        if(!a)return null;
+        if(!b)return {point:a,dist:1,angle:0};
+        return {point:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},dist:Math.max(1,Math.hypot(b.x-a.x,b.y-a.y)),angle:Math.atan2(b.y-a.y,b.x-a.x)*180/Math.PI};
+      };
+      const onPointerDown=e=>{
+        if(e.button!==0 || !image || Object.keys(touches.current).length>=2)return;
+        const point=photoPoint(e,e.currentTarget);
+        if(!point.inside && !Object.keys(touches.current).length)return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        touches.current[e.pointerId]=point;
+        setShowPanHint(false);
+        showPhotoControls();
+      };
+      const onPointerMove=e=>{
+        if(!(e.pointerId in touches.current))return;
+        const a=readGesture();
+        touches.current[e.pointerId]=photoPoint(e,e.currentTarget);
+        const b=readGesture();
+        setCrop(prev=>moveCrop(image,split,prev,{
+          zoom:prev.zoom*b.dist/a.dist,
+          angle:prev.angle+wrapDegrees(b.angle-a.angle)
+        },a.point,b.point));
+      };
+      const endPointer=e=>{delete touches.current[e.pointerId]};
+      useEffect(()=>{
+        const el=wrapRef.current;
+        if(mode!=='cover'||!image||!el)return;
+        const wheel=e=>{
+          const point=photoPoint(e,el);
+          if(!point.inside)return;
+          e.preventDefault();
+          const delta=(e.deltaY||e.deltaX)*(e.deltaMode===1?16:e.deltaMode===2?el.clientHeight:1);
+          setCrop(prev=>moveCrop(image,split,prev,e.shiftKey
+            ? {angle:prev.angle+limitCrop(delta*.12,-30,30)}
+            : {zoom:prev.zoom*Math.exp(-delta*(e.ctrlKey?.009:.002))},point,point));
         };
-      }, [image, split]);
+        el.addEventListener('wheel',wheel,{passive:false});
+        return ()=>{el.removeEventListener('wheel',wheel);touches.current={}};
+      },[mode,isMobile,image,split]);
 
-      const onPointerDown = (e) => {
-        if (e.button !== 0 && e.pointerType === 'mouse') return;
-        touches.current[e.pointerId] = { x: e.clientX, y: e.clientY };
-        const n = Object.keys(touches.current).length;
-
-        if (n === 1) {
-          ps.current = { sx: e.clientX, sy: e.clientY, spx: pan.x, spy: pan.y, moved: false, dragActive: false };
-          if (image) {
-            if (e.pointerType === 'mouse') {
-              const rect = wrapRef.current.getBoundingClientRect();
-              if ((e.clientY - rect.top) / rect.height >= split) {
-                ps.current.dragActive = true;
-                e.preventDefault();
-              }
-            } else {
-              ps.current.dragActive = true;
-            }
-          }
-        } else if (n === 2) {
-          ps.current = { moved: true };
-          const pts = Object.values(touches.current);
-          lastPinch.current = {
-            dist: Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y),
-            startZoom: photoZoom,
-            prevMidX: (pts[0].x + pts[1].x) / 2,
-            prevMidY: (pts[0].y + pts[1].y) / 2,
-            initialAngle: Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x) * 180 / Math.PI,
-            startRotation: rotation,
-          };
-        }
-      };
-
-      const onPointerMove = (e) => {
-        if (!(e.pointerId in touches.current)) return;
-        touches.current[e.pointerId] = { x: e.clientX, y: e.clientY };
-        const n = Object.keys(touches.current).length;
-
-        if (n === 2 && lastPinch.current && image) {
-          const pts = Object.values(touches.current);
-          const newDist = Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
-          const newMidX = (pts[0].x + pts[1].x) / 2;
-          const newMidY = (pts[0].y + pts[1].y) / 2;
-
-          // Pinch → zoom freely, no minimum cover constraint
-          const newZoom = Math.max(0.05, Math.min(10,
-            lastPinch.current.startZoom * newDist / lastPinch.current.dist));
-          setPhotoZoom(newZoom);
-
-          // Rotate → continuous, no snap
-          const currentAngle = Math.atan2(pts[1].y - pts[0].y, pts[1].x - pts[0].x) * 180 / Math.PI;
-          setRotation(lastPinch.current.startRotation + (currentAngle - lastPinch.current.initialAngle));
-
-          // Drag midpoint → pan in canvas pixel space
-          const dmx = newMidX - lastPinch.current.prevMidX;
-          const dmy = newMidY - lastPinch.current.prevMidY;
-          if (image && (Math.abs(dmx) > 0.3 || Math.abs(dmy) > 0.3)) {
-            const s = CANVAS_W / PW;
-            setPan(prev => ({ x: prev.x + dmx * s, y: prev.y + dmy * s }));
-          }
-          lastPinch.current.prevMidX = newMidX;
-          lastPinch.current.prevMidY = newMidY;
-          return;
-        }
-
-        if (!ps.current) return;
-        const dx = e.clientX - ps.current.sx, dy = e.clientY - ps.current.sy;
-        if (Math.hypot(dx, dy) > 8) ps.current.moved = true;
-
-        if (ps.current.dragActive && image) {
-          const s = CANVAS_W / PW;
-          setPan({ x: ps.current.spx + dx * s, y: ps.current.spy + dy * s });
-        }
-      };
-
-      const onPointerUp = (e) => {
-        delete touches.current[e.pointerId];
-        const n = Object.keys(touches.current).length;
-        if (n < 2) lastPinch.current = null;
-        if (n === 0 && ps.current) {
-          if (!ps.current.moved) fileRef.current?.click();
-          ps.current = null;
-        }
-      };
-
-      const onPointerCancel = (e) => {
-        delete touches.current[e.pointerId];
-        if (Object.keys(touches.current).length === 0) {
-          ps.current = null; lastPinch.current = null;
-        }
-      };
 
       const exportPng = useCallback(() => {
         const filename = (title || 'cover').trim().replace(/\s+/g, '-').toLowerCase() + '.png';
 
         // Scale export canvas to match original image resolution (no downscaling)
-        const topH_c = Math.round(CANVAS_H * split);
-        const botH_c = CANVAS_H - topH_c;
-        let scale = 1;
-        if (image) {
-          const iw = image.videoWidth || image.naturalWidth || image.width;
-          const ih = image.videoHeight || image.naturalHeight || image.height;
-          if (iw && ih) {
-            const ia = iw / ih, ta = CANVAS_W / botH_c;
-            const baseW = ia > ta ? botH_c * ia : CANVAS_W;
-            scale = Math.min(3, Math.max(1, iw / (baseW * photoZoom)));
-          }
-        }
-
+        const scale=image ? limitCrop(1/coverFrame(image,split,crop).k,1,3) : 1;
         const EW = Math.round(CANVAS_W * scale);
         const EH = Math.round(CANVAS_H * scale);
         const topH = Math.round(EH * split);
@@ -644,516 +786,269 @@
         ctx.fillRect(0, 0, EW, EH);
         drawGradBlock(ctx, bgColor, 0, 0, EW, topH, grainEnabled ? Math.round(grainIntensity * 0.5) : 0, gradMode ? bgColor2 : null);
 
-        if (image) {
-          const iw = image.videoWidth || image.naturalWidth || image.width;
-          const ih = image.videoHeight || image.naturalHeight || image.height;
-          const ia = iw / ih, ta = CANVAS_W / botH_c;
-          let baseW, baseH;
-          if (ia > ta) { baseH = botH_c; baseW = baseH * ia; }
-          else          { baseW = CANVAS_W; baseH = baseW / ia; }
-          const dw = baseW * photoZoom * scale, dh = baseH * photoZoom * scale;
-          const dx = (EW - dw) / 2 + pan.x * scale;
-          const dy = topH + (botH - dh) / 2 + pan.y * scale;
-          const cx = EW / 2, cy = topH + botH / 2;
-          ctx.save();
-          ctx.beginPath(); ctx.rect(0, topH, EW, botH); ctx.clip();
-          ctx.translate(cx, cy); ctx.rotate(rotation * Math.PI / 180); ctx.translate(-cx, -cy);
-          ctx.drawImage(image, dx, dy, dw, dh);
-          ctx.restore();
-        } else {
-          ctx.fillStyle = '#b8afa6';
-          ctx.fillRect(0, topH, EW, botH);
-        }
+        if(image)paintCoverMedia(ctx,image,split,crop,EW,topH,botH);
 
-        const tc = textColor ?? getTextColor(bgColor);
-        const fs = Math.round(fontSize * scale);
-        ctx.fillStyle = tc; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.font = `400 ${fs}px "Courier Prime","Courier New",monospace`;
-        if ('letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(6 * scale)}px`;
-        const lines = measureLines(ctx, title || ' ', EW * 0.7);
-        const btm = drawLines(ctx, lines, EW / 2, topH * 0.46, Math.round(fs * 1.5));
-
-        if (dateText) {
-          const ry = btm + Math.round(32 * scale);
-          ctx.strokeStyle = tc; ctx.globalAlpha = 0.3; ctx.lineWidth = Math.max(0.5, scale * 0.5);
-          ctx.beginPath();
-          ctx.moveTo(EW/2 - Math.round(40*scale), ry);
-          ctx.lineTo(EW/2 + Math.round(40*scale), ry);
-          ctx.stroke();
-          ctx.globalAlpha = 1;
-          const dfs = Math.round(Math.max(14, Math.round(fontSize * 0.7)) * scale);
-          ctx.font = `400 ${dfs}px "Courier Prime","Courier New",monospace`;
-          if ('letterSpacing' in ctx) ctx.letterSpacing = `${Math.round(4 * scale)}px`;
-          ctx.fillStyle = tc; ctx.globalAlpha = 0.55;
-          ctx.fillText(dateText, EW / 2, ry + Math.round(28 * scale));
-          ctx.globalAlpha = 1;
-          if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
-        }
-
-        ec.toBlob(async (blob) => {
-          const file = new File([blob], filename, { type: 'image/png' });
-          if (isMobile && navigator.canShare?.({ files: [file] })) {
-            try {
-              await navigator.share({ files: [file], title: filename });
-            } catch (e) {
-              if (e.name !== 'AbortError') setSavedImgUrl(URL.createObjectURL(blob));
-            }
-          } else if (isMobile) {
-            setSavedImgUrl(URL.createObjectURL(blob));
-          } else {
-            const url = URL.createObjectURL(blob);
-            const a = document.createElement('a');
-            a.href = url; a.download = filename;
-            document.body.appendChild(a); a.click(); document.body.removeChild(a);
-            setTimeout(() => URL.revokeObjectURL(url), 1000);
-          }
-        }, 'image/png');
-      }, [title, isMobile, image, split, bgColor, bgColor2, gradMode, fontSize, photoZoom, rotation, pan, dateText, grainEnabled, grainIntensity, textColor]);
+        drawCoverCaption(ctx, topH, scale, title, typeface, fontSize, dateText, textColor ?? coverInk(bgColor,gradMode ? bgColor2 : null), true);
+        archive(ec,"cover",undefined,filename,isMobile);
+      }, [title, isMobile, image, split, bgColor, bgColor2, gradMode, fontSize, crop, dateText, grainEnabled, grainIntensity, textColor, typeface, archive]);
 
       return (
-        <div className="bg-stone-50" style={{ fontFamily: "'Courier Prime','Courier New',monospace", ...(isMobile ? { height: viewH, overflow: 'hidden' } : { minHeight: '100vh' }) }}>
+        <div onClick={clickFeedback} className={'cd' + (mode === 'home' ? ' on-home' : mode === 'diary' ? ' on-diary' : '')} style={{ ...(isMobile ? { height: viewH, overflow: 'hidden' } : { minHeight: '100vh' }) }}>
 
+          {receipt&&!savedImgUrl&&mode===receipt.kind&&<SaveNotice receipt={receipt} lang={lang} jump={jumpToPrint} label={t.close} close={()=>{++serial.current;setReceipt(null)}}/>}
           {savedImgUrl && (
             <div className="fixed inset-0 z-50 bg-stone-900 flex flex-col">
               <div className="flex items-center justify-between px-5 py-4">
-                <p className="text-white/60 text-xs tracking-widest">{t.saveHint}</p>
+                <p className="text-white/80">{t.saveHint}</p>
                 <button onClick={() => { URL.revokeObjectURL(savedImgUrl); setSavedImgUrl(null); }}
-                  className="text-white text-xs tracking-widest">{t.close}</button>
+                  className="btn btn-bare" style={{ color: '#fff' }}>{t.close}</button>
               </div>
-              <div className="flex-1 flex items-center justify-center px-4 pb-8">
-                <img src={savedImgUrl} alt="cover"
+              <div className="flex-1 flex items-center justify-center px-4 pb-8" style={{minHeight:0}}>
+                <img src={savedImgUrl} alt={t.exportBtn}
                   style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />
               </div>
             </div>
           )}
 
+          {backup&&<DiaryBackup lang={lang} close={()=>setBackup(false)} restored={(row,view)=>{
+            if(!view){bump(v=>v+1);return}
+            const {key,date,year,kind}=row;
+            setArrival({key,date,year,kind});newBook(k=>k+1);
+            setBackup(false);openMode('diary');
+          }}/>}
           {showAbout && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center bg-stone-900/40"
-              onClick={() => setShowAbout(false)}>
-              <div className="bg-stone-50 max-w-lg w-full mx-6 shadow-xl relative flex flex-col"
-                style={{ maxHeight: '85vh' }}
-                onClick={e => e.stopPropagation()}>
-                <div className="flex items-center justify-between px-10 pt-8 pb-4 flex-shrink-0">
-                  <span className="text-xs text-stone-400 tracking-widest uppercase">{t.about}</span>
-                  <button onClick={() => setShowAbout(false)}
-                    className="text-stone-400 hover:text-stone-700 text-xs tracking-widest transition-colors">
-                    {t.close}
-                  </button>
+            <div className="modal about-modal" onClick={() => setShowAbout(false)}>
+              <section className="modal-card about-letter" role="dialog" aria-modal="true" aria-labelledby="letter-title"
+                ref={aboutRef} onClick={e => e.stopPropagation()}>
+                <div className="letter-bar">
+                  <div className="letter-palette" aria-hidden="true">{['#273e76','#90bce2','#f6c9c7','#ef9360','#ffda76'].map(color=><i key={color} style={{background:color}}/>)}</div>
+                  <h2 id="letter-title">{t.about} Color Diary</h2>
+                  <button type="button" className="letter-close" aria-label={t.close} onClick={()=>setShowAbout(false)}><Icon name="close" size={19}/></button>
                 </div>
-                <div className="overflow-y-auto px-10 pb-10 flex flex-col gap-5 text-stone-600 text-sm leading-relaxed">
-                  <img src="persona.svg" alt="" style={{height:'110px',width:'auto'}} />
-                  {t.aboutText.map((p, i) => <p key={i} style={{whiteSpace:'pre-line'}}>{p}</p>)}
+                <div className="letter-scroll" tabIndex={0} role="region" aria-label={t.about}>
+                  <article className="letter-body">
+                    <div className="letter-intro">
+                      <div>
+                        <h3>{t.hello}</h3>
+                        <p>{t.bio}</p>
+                      </div>
+                      <img className="finnick-sticker" src="assets/Finnick.webp" alt="" width="96" height="96"/>
+                    </div>
+                    {t.aboutText.map((p,i)=><p key={i}>{p}</p>)}
+                    <footer className="letter-footer">
+                      <p className="letter-sign" lang="en">Made with love,<br/><strong>Finnick</strong></p>
+                      <nav className="letter-social" aria-label={t.socialLabel}>
+                        <a className="letter-red" href="https://www.xiaohongshu.com/discovery/item/69eef9a5000000003503bfeb"
+                          target="_blank" rel="noopener noreferrer" aria-label={lang==='cn'?'小红书':'Xiaohongshu'} title="小红书">
+                          <span><svg aria-hidden="true" width="44" height="22" viewBox="0 6 24 12" fill="currentColor">
+                            <path fillRule="evenodd" d="M22.405 9.879c.002.016.01.02.07.019h.725a.797.797 0 0 0 .78-.972.794.794 0 0 0-.884-.618.795.795 0 0 0-.692.794c0 .101-.002.666.001.777zm-11.509 4.808c-.203.001-1.353.004-1.685.003a2.528 2.528 0 0 1-.766-.126.025.025 0 0 0-.03.014L7.7 16.127a.025.025 0 0 0 .01.032c.111.06.336.124.495.124.66.01 1.32.002 1.981 0 .01 0 .02-.006.023-.015l.712-1.545a.025.025 0 0 0-.024-.036zM.477 9.91c-.071 0-.076.002-.076.01a.834.834 0 0 0-.01.08c-.027.397-.038.495-.234 3.06-.012.24-.034.389-.135.607-.026.057-.033.042.003.112.046.092.681 1.523.787 1.74.008.015.011.02.017.02.008 0 .033-.026.047-.044.147-.187.268-.391.371-.606.306-.635.44-1.325.486-1.706.014-.11.021-.22.03-.33l.204-2.616.022-.293c.003-.029 0-.033-.03-.034zm7.203 3.757a1.427 1.427 0 0 1-.135-.607c-.004-.084-.031-.39-.235-3.06a.443.443 0 0 0-.01-.082c-.004-.011-.052-.008-.076-.008h-1.48c-.03.001-.034.005-.03.034l.021.293c.076.982.153 1.964.233 2.946.05.4.186 1.085.487 1.706.103.215.223.419.37.606.015.018.037.051.048.049.02-.003.742-1.642.804-1.765.036-.07.03-.055.003-.112zm3.861-.913h-.872a.126.126 0 0 1-.116-.178l1.178-2.625a.025.025 0 0 0-.023-.035l-1.318-.003a.148.148 0 0 1-.135-.21l.876-1.954a.025.025 0 0 0-.023-.035h-1.56c-.01 0-.02.006-.024.015l-.926 2.068c-.085.169-.314.634-.399.938a.534.534 0 0 0-.02.191.46.46 0 0 0 .23.378.981.981 0 0 0 .46.119h.59c.041 0-.688 1.482-.834 1.972a.53.53 0 0 0-.023.172.465.465 0 0 0 .23.398c.15.092.342.12.475.12l1.66-.001c.01 0 .02-.006.023-.015l.575-1.28a.025.025 0 0 0-.024-.035zm-6.93-4.937H3.1a.032.032 0 0 0-.034.033c0 1.048-.01 2.795-.01 6.829 0 .288-.269.262-.28.262h-.74c-.04.001-.044.004-.04.047.001.037.465 1.064.555 1.263.01.02.03.033.051.033.157.003.767.009.938-.014.153-.02.3-.06.438-.132.3-.156.49-.419.595-.765.052-.172.075-.353.075-.533.002-2.33 0-4.66-.007-6.991a.032.032 0 0 0-.032-.032zm11.784 6.896c0-.014-.01-.021-.024-.022h-1.465c-.048-.001-.049-.002-.05-.049v-4.66c0-.072-.005-.07.07-.07h.863c.08 0 .075.004.075-.074V8.393c0-.082.006-.076-.08-.076h-3.5c-.064 0-.075-.006-.075.073v1.445c0 .083-.006.077.08.077h.854c.075 0 .07-.004.07.07v4.624c0 .095.008.084-.085.084-.37 0-1.11-.002-1.304 0-.048.001-.06.03-.06.03l-.697 1.519s-.014.025-.008.036c.006.01.013.008.058.008 1.748.003 3.495.002 5.243.002.03-.001.034-.006.035-.033v-1.539zm4.177-3.43c0 .013-.007.023-.02.024-.346.006-.692.004-1.037.004-.014-.002-.022-.01-.022-.024-.005-.434-.007-.869-.01-1.303 0-.072-.006-.071.07-.07l.733-.003c.041 0 .081.002.12.015.093.025.16.107.165.204.006.431.002 1.153.001 1.153zm2.67.244a1.953 1.953 0 0 0-.883-.222h-.18c-.04-.001-.04-.003-.042-.04V10.21c0-.132-.007-.263-.025-.394a1.823 1.823 0 0 0-.153-.53 1.533 1.533 0 0 0-.677-.71 2.167 2.167 0 0 0-1-.258c-.153-.003-.567 0-.72 0-.07 0-.068.004-.068-.065V7.76c0-.031-.01-.041-.046-.039H17.93s-.016 0-.023.007c-.006.006-.008.012-.008.023v.546c-.008.036-.057.015-.082.022h-.95c-.022.002-.028.008-.03.032v1.481c0 .09-.004.082.082.082h.913c.082 0 .072.128.072.128V11.19s.003.117-.06.117h-1.482c-.068 0-.06.082-.06.082v1.445s-.01.068.064.068h1.457c.082 0 .076-.006.076.079v3.225c0 .088-.007.081.082.081h1.43c.09 0 .082.007.082-.08v-3.27c0-.029.006-.035.033-.035l2.323-.003c.098 0 .191.02.28.061a.46.46 0 0 1 .274.407c.008.395.003.79.003 1.185 0 .259-.107.367-.33.367h-1.218c-.023.002-.029.008-.028.033.184.437.374.871.57 1.303a.045.045 0 0 0 .04.026c.17.005.34.002.51.003.15-.002.517.004.666-.01a2.03 2.03 0 0 0 .408-.075c.59-.18.975-.698.976-1.313v-1.981c0-.128-.01-.254-.034-.38 0 .078-.029-.641-.724-.998z"/>
+                          </svg></span>
+                        </a>
+                        <a className="letter-x" href="https://x.com/whadafin"
+                          target="_blank" rel="noopener noreferrer" aria-label="X (Twitter) @whadafin" title="X @whadafin">
+                          <span><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="currentColor">
+                            <path fillRule="evenodd" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/>
+                          </svg></span>
+                        </a>
+                      </nav>
+                    </footer>
+                  </article>
 
-                  {/* Social links */}
-                  <div className="pt-2 border-t border-stone-100 flex items-center gap-4">
-                    <a href="https://www.xiaohongshu.com/discovery/item/69eef9a5000000003503bfeb"
-                      target="_blank" rel="noopener noreferrer" title="小红书"
-                      style={{display:'flex',alignItems:'center',opacity:0.85,transition:'opacity 0.15s'}}
-                      onMouseEnter={e=>e.currentTarget.style.opacity=1}
-                      onMouseLeave={e=>e.currentTarget.style.opacity=0.85}>
-                      <svg width="20" height="20" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-                        <rect x="2" y="2" width="20" height="20" rx="5" fill="none" stroke="#a8a29e" strokeWidth="1.6"/>
-                        <g transform="translate(2,2) scale(0.8333)">
-                        <path fillRule="evenodd" fill="#FF2442" d="M22.405 9.879c.002.016.01.02.07.019h.725a.797.797 0 0 0 .78-.972.794.794 0 0 0-.884-.618.795.795 0 0 0-.692.794c0 .101-.002.666.001.777zm-11.509 4.808c-.203.001-1.353.004-1.685.003a2.528 2.528 0 0 1-.766-.126.025.025 0 0 0-.03.014L7.7 16.127a.025.025 0 0 0 .01.032c.111.06.336.124.495.124.66.01 1.32.002 1.981 0 .01 0 .02-.006.023-.015l.712-1.545a.025.025 0 0 0-.024-.036zM.477 9.91c-.071 0-.076.002-.076.01a.834.834 0 0 0-.01.08c-.027.397-.038.495-.234 3.06-.012.24-.034.389-.135.607-.026.057-.033.042.003.112.046.092.681 1.523.787 1.74.008.015.011.02.017.02.008 0 .033-.026.047-.044.147-.187.268-.391.371-.606.306-.635.44-1.325.486-1.706.014-.11.021-.22.03-.33l.204-2.616.022-.293c.003-.029 0-.033-.03-.034zm7.203 3.757a1.427 1.427 0 0 1-.135-.607c-.004-.084-.031-.39-.235-3.06a.443.443 0 0 0-.01-.082c-.004-.011-.052-.008-.076-.008h-1.48c-.03.001-.034.005-.03.034l.021.293c.076.982.153 1.964.233 2.946.05.4.186 1.085.487 1.706.103.215.223.419.37.606.015.018.037.051.048.049.02-.003.742-1.642.804-1.765.036-.07.03-.055.003-.112zm3.861-.913h-.872a.126.126 0 0 1-.116-.178l1.178-2.625a.025.025 0 0 0-.023-.035l-1.318-.003a.148.148 0 0 1-.135-.21l.876-1.954a.025.025 0 0 0-.023-.035h-1.56c-.01 0-.02.006-.024.015l-.926 2.068c-.085.169-.314.634-.399.938a.534.534 0 0 0-.02.191.46.46 0 0 0 .23.378.981.981 0 0 0 .46.119h.59c.041 0-.688 1.482-.834 1.972a.53.53 0 0 0-.023.172.465.465 0 0 0 .23.398c.15.092.342.12.475.12l1.66-.001c.01 0 .02-.006.023-.015l.575-1.28a.025.025 0 0 0-.024-.035zm-6.93-4.937H3.1a.032.032 0 0 0-.034.033c0 1.048-.01 2.795-.01 6.829 0 .288-.269.262-.28.262h-.74c-.04.001-.044.004-.04.047.001.037.465 1.064.555 1.263.01.02.03.033.051.033.157.003.767.009.938-.014.153-.02.3-.06.438-.132.3-.156.49-.419.595-.765.052-.172.075-.353.075-.533.002-2.33 0-4.66-.007-6.991a.032.032 0 0 0-.032-.032zm11.784 6.896c0-.014-.01-.021-.024-.022h-1.465c-.048-.001-.049-.002-.05-.049v-4.66c0-.072-.005-.07.07-.07h.863c.08 0 .075.004.075-.074V8.393c0-.082.006-.076-.08-.076h-3.5c-.064 0-.075-.006-.075.073v1.445c0 .083-.006.077.08.077h.854c.075 0 .07-.004.07.07v4.624c0 .095.008.084-.085.084-.37 0-1.11-.002-1.304 0-.048.001-.06.03-.06.03l-.697 1.519s-.014.025-.008.036c.006.01.013.008.058.008 1.748.003 3.495.002 5.243.002.03-.001.034-.006.035-.033v-1.539zm4.177-3.43c0 .013-.007.023-.02.024-.346.006-.692.004-1.037.004-.014-.002-.022-.01-.022-.024-.005-.434-.007-.869-.01-1.303 0-.072-.006-.071.07-.07l.733-.003c.041 0 .081.002.12.015.093.025.16.107.165.204.006.431.002 1.153.001 1.153zm2.67.244a1.953 1.953 0 0 0-.883-.222h-.18c-.04-.001-.04-.003-.042-.04V10.21c0-.132-.007-.263-.025-.394a1.823 1.823 0 0 0-.153-.53 1.533 1.533 0 0 0-.677-.71 2.167 2.167 0 0 0-1-.258c-.153-.003-.567 0-.72 0-.07 0-.068.004-.068-.065V7.76c0-.031-.01-.041-.046-.039H17.93s-.016 0-.023.007c-.006.006-.008.012-.008.023v.546c-.008.036-.057.015-.082.022h-.95c-.022.002-.028.008-.03.032v1.481c0 .09-.004.082.082.082h.913c.082 0 .072.128.072.128V11.19s.003.117-.06.117h-1.482c-.068 0-.06.082-.06.082v1.445s-.01.068.064.068h1.457c.082 0 .076-.006.076.079v3.225c0 .088-.007.081.082.081h1.43c.09 0 .082.007.082-.08v-3.27c0-.029.006-.035.033-.035l2.323-.003c.098 0 .191.02.28.061a.46.46 0 0 1 .274.407c.008.395.003.79.003 1.185 0 .259-.107.367-.33.367h-1.218c-.023.002-.029.008-.028.033.184.437.374.871.57 1.303a.045.045 0 0 0 .04.026c.17.005.34.002.51.003.15-.002.517.004.666-.01a2.03 2.03 0 0 0 .408-.075c.59-.18.975-.698.976-1.313v-1.981c0-.128-.01-.254-.034-.38 0 .078-.029-.641-.724-.998z"/>
-                        </g>
-                      </svg>
-                    </a>
-                    <a href="https://www.instagram.com/fin_nickk"
-                      target="_blank" rel="noopener noreferrer" title="Instagram"
-                      className="text-stone-400 hover:text-stone-700 transition-colors"
-                      style={{display:'flex',alignItems:'center'}}>
-                      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" xmlns="http://www.w3.org/2000/svg">
-                        <rect x="2" y="2" width="20" height="20" rx="5"/>
-                        <circle cx="12" cy="12" r="4.5"/>
-                        <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/>
-                      </svg>
-                    </a>
-                  </div>
+                  <section className="diary-privacy" aria-labelledby="privacy-title">
+                    <h3 id="privacy-title">{lang==='cn'?'隐私与本地备份':'Privacy & local backups'}</h3>
+                    {lang==='cn'?<>
+                      <p>你的日记只属于你。无需注册，日记、照片、封面和愿景板都保存在当前浏览器中。Color Diary 不会把这些内容上传到服务器，也不会在设备间自动同步。</p>
+                      <p>清除网站数据或关闭无痕窗口可能会丢失记录。换设备、换浏览器或清理数据前，记得先导出备份。备份文件未加密，请保存在只有你能访问的地方。</p>
+                    </>:<>
+                      <p>Your diary is yours. No account needed. Color Diary stores your entries, photos, covers and vision boards in this browser. It doesn’t upload them to a server or sync them across devices.</p>
+                      <p>Clearing site data or closing a private window can erase your entries. Export a backup before clearing data or switching browsers or devices. The file is unencrypted, so keep it somewhere private.</p>
+                    </>}
+                    <button type="button" className="backup-link" onClick={()=>{setShowAbout(false);setBackup(true)}}>{lang==='cn'?'备份与恢复':'Backup & restore'} <span aria-hidden="true">→</span></button>
+                  </section>
 
                   {/* Buy me a coffee */}
                   <div className="flex flex-col gap-1.5">
-                    <p className="text-xs text-stone-400 leading-relaxed">{t.coffeeNote}</p>
+                    <p className="note">{t.coffeeNote}</p>
                     <button onClick={() => setShowCoffee(true)}
-                      className="text-xs text-stone-500 hover:text-stone-800 transition-colors tracking-widest self-start"
-                      style={{background:'none',border:'none',padding:0,cursor:'pointer',borderBottom:'1px solid currentColor',paddingBottom:'1px',fontFamily:'inherit'}}>
+                      className="btn btn-field self-start">
                       {t.coffeeLabel}
                     </button>
                   </div>
                 </div>
-              </div>
+              </section>
             </div>
           )}
 
           {showCoffee && (
-            <div className="fixed inset-0 z-50 flex items-center justify-center px-6"
-              style={{background:'rgba(41,37,36,0.35)', animation:'cdFadeIn 0.18s ease'}}
+            <div className="modal coffee-modal"
               onClick={() => setShowCoffee(false)}>
               <div onClick={e => e.stopPropagation()}
-                style={{background:'#faf9f7', borderRadius:'18px', maxWidth:'320px', width:'100%',
-                  padding:'28px 24px 24px', boxShadow:'0 8px 40px rgba(0,0,0,0.12)',
-                  animation:'cdScaleIn 0.18s ease', position:'relative'}}>
+                role="dialog" aria-modal="true" aria-label={t.coffeeTitle} className="modal-card" style={{display:'block', maxWidth:'320px', width:'100%',
+                  padding:'28px 24px 24px', position:'relative'}}>
 
                 {/* Close */}
                 <button onClick={() => setShowCoffee(false)}
                   style={{position:'absolute',top:'14px',right:'16px',background:'none',border:'none',
                     cursor:'pointer',color:'#a8a29e',fontSize:'18px',lineHeight:1,padding:'2px 4px',fontFamily:'inherit'}}
-                  aria-label="close">×</button>
+                  className="coffee-close" aria-label={t.close}>×</button>
 
                 {/* Title */}
-                <p style={{fontSize:'11px',letterSpacing:'0.13em',color:'#a8a29e',textTransform:'uppercase',marginBottom:'20px',marginRight:'24px'}}>
-                  Support this little project ☕
+                <p style={{fontSize:'16px',fontWeight:600,marginBottom:'20px',marginRight:'24px'}}>
+                  {t.coffeeTitle}
                 </p>
 
                 {/* QR codes */}
                 <div style={{display:'flex',gap:'14px',marginBottom:'20px'}}>
                   {[
-                    {src:'wechatpay.png',    label:'wechat pay'},
-                    {src:'zelle%20pay.png',  label:'zelle'},
+                    {src:'wechatpay.png',    label:'WeChat Pay'},
+                    {src:'zelle%20pay.png',  label:'Zelle'},
                   ].map(({src,label}) => (
                     <div key={label} style={{flex:1,display:'flex',flexDirection:'column',alignItems:'center',gap:'8px'}}>
                       <div style={{width:'100%',aspectRatio:'1',background:'#f0ede9',borderRadius:'10px',overflow:'hidden',display:'flex',alignItems:'center',justifyContent:'center'}}>
                         <img src={src} alt={label} style={{width:'100%',height:'100%',objectFit:'contain'}}
                           onError={e=>{e.currentTarget.style.display='none'; e.currentTarget.parentNode.style.background='#e7e3de';}} />
                       </div>
-                      <span style={{fontSize:'10px',letterSpacing:'0.1em',color:'#78716c'}}>{label}</span>
+                      <span className="note">{label}</span>
                     </div>
                   ))}
                 </div>
 
-                {/* Illustration */}
-                <div style={{textAlign:'center'}}>
-                  <img src="coffee%20person.svg" alt="" style={{height:'90px',width:'auto',opacity:0.9}}
-                    onError={e=>{e.currentTarget.style.display='none';}} />
+                <div className="coffee-thanks">
+                  <img src="assets/Finnick-coffee.webp" alt="" width="82" height="82"/>
+                  <span>{t.coffeeThanks}
+                    <svg aria-hidden="true" viewBox="0 0 108 8" preserveAspectRatio="none" fill="none">
+                      <path d="M2 6Q44 1 103 3M77 6Q93 4 106 6" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round"/>
+                    </svg>
+                  </span>
                 </div>
               </div>
             </div>
           )}
 
-          <header className="border-b border-stone-200 px-4 sm:px-12 py-2 flex-shrink-0">
-            <div className="max-w-6xl mx-auto flex items-center gap-3">
-              <img src="logo%20(1).png" alt="Color Diary" style={{height:'40px',width:'auto'}} />
-              <span className="text-sm text-stone-600">Color Diary</span>
-              <div className="ml-auto flex items-center gap-4">
-                <div className="flex items-center gap-1 text-xs tracking-widest">
-                  <button onClick={() => setLang('en')}
-                    className={`transition-colors ${lang==='en' ? 'text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>
-                    EN
-                  </button>
-                  <span className="text-stone-300">/</span>
-                  <button onClick={() => setLang('cn')}
-                    className={`transition-colors ${lang==='cn' ? 'text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>
-                    CN
-                  </button>
-                </div>
-                <button onClick={() => setShowAbout(true)}
-                  className="text-xs text-stone-400 hover:text-stone-700 tracking-widest transition-colors">
-                  {t.about}
-                </button>
+          <header className="hd">
+            {mode !== 'home' && <button className="hd-brand" onClick={() => openMode('home')} aria-label={'Color Diary · ' + t.home} title={t.home}>
+              <img src="assets/logo.webp" alt="" />
+              <span className="brand-name" lang="en">Color Diary</span>
+            </button>}
+            <div className="hd-end">
+              {mode !== 'home' && <PageTips key={mode} lang={lang} mode={mode} arrival={arrival}/>}
+              <div className="lang-switch" role="group" aria-label={lang === 'cn' ? '语言' : 'Language'}>
+                {['cn','en'].map(code => (
+                  <React.Fragment key={code}>
+                    {code === 'en' && <span aria-hidden="true">/</span>}
+                    <button type="button" lang={code === 'cn' ? 'zh-CN' : 'en'} aria-label={code === 'cn' ? '中文' : 'English'}
+                      aria-pressed={lang === code} onClick={() => {
+                        if (lang === code) return;
+                        setLang(code);
+                      }}>{code.toUpperCase()}</button>
+                  </React.Fragment>
+                ))}
               </div>
+              {mode==='diary'&&<button className="btn btn-bare backup-open" aria-haspopup="dialog" onClick={()=>setBackup(true)}>{lang==='cn'?'备份':'Backup'}</button>}
+              <button className="btn btn-bare" onClick={() => setShowAbout(true)} aria-label={t.about}>{isMobile ? <Icon name="info" /> : t.about}</button>
+              {mode === 'board' && viewW >= 900 && <button className="btn btn-main" style={{ marginLeft: 6 }} onClick={() => saveBoard.current?.()}><Icon name="save" size={18} />{t.exportBtn}</button>}
             </div>
           </header>
 
-          <main className={`max-w-6xl mx-auto sm:px-12 sm:pt-14 flex flex-col sm:flex-row sm:gap-12 items-start${!isMobile ? ' pb-8' : ''}`}>
+          {mode === 'home' && <Home lang={lang} viewW={viewW} viewH={viewH} onOpen={openFromHome} leaving={leaving} />}
+          {mode === 'diary' && <Diary key={restoreKey} initial={arrival} revision={revision} lang={lang} viewW={viewW} viewH={viewH} archive={archive} onEntrySaved={savedEntry}/> }
 
-            {/* always-present hidden file input so canvas tap always works */}
-            <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden"
-              onChange={e => load(e.target.files[0])} />
+          {boardOpened && (
+            <VisionBoard lang={lang} active={mode === 'board'} isMobile={isMobile} viewW={viewW} viewH={viewH} keyboardH={keyboardH}
+              saveRef={saveBoard} archive={archive} />
+          )}
 
-            <div className="w-full sm:w-auto sm:flex-shrink-0 flex flex-col sm:items-center sm:gap-3">
+          {/* Hidden input shared by the upload and replace buttons */}
+          <input ref={fileRef} type="file" accept="image/*,video/*" className="hidden" onChange={e => {load(e.target.files[0]);e.target.value=''}} />
 
-              {/* Mobile: dark canvas zone — fixed height workspace, card floats centered */}
-              {isMobile ? (
-                <div className="w-full bg-stone-900 flex-shrink-0 flex items-center justify-center overflow-hidden"
-                  style={{ height: darkAreaH }}>
-                  <div ref={wrapRef}
-                    className={`relative overflow-hidden select-none ${dropHover ? 'ring-1 ring-white/30' : ''}`}
-                    style={{ width: PW, height: PH, touchAction: 'none', boxShadow: '0 8px 32px rgba(0,0,0,0.55)' }}
-                    onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-                    onPointerLeave={onPointerCancel} onPointerCancel={onPointerCancel}
-                    onDrop={e => { e.preventDefault(); setDropHover(false); load(e.dataTransfer.files[0]); }}
-                    onDragOver={e => { e.preventDefault(); setDropHover(true); }}
-                    onDragLeave={() => setDropHover(false)}>
-                    <canvas ref={canvasRef} width={CANVAS_W} height={CANVAS_H}
-                      style={{ width: '100%', height: '100%', display: 'block' }} />
-                    {showPanHint && image && (
-                      <div className="absolute inset-0 flex flex-col items-center justify-end pointer-events-none"
-                        style={{ paddingBottom: `${Math.round(PH * 0.28)}px` }}>
-                        <div className="bg-stone-900/60 text-white text-xs px-4 py-2 tracking-widest"
-                          style={{ letterSpacing: '0.12em' }}>
-                          {t.dragHintTouch}
-                        </div>
-                      </div>
-                    )}
-                    {dropHover && (
-                      <div className="absolute inset-0 flex items-center justify-center bg-stone-900/20">
-                        <span className="text-white text-xs tracking-widest">{t.dropImage}</span>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                /* Desktop: canvas on light bg */
-                <div ref={wrapRef}
-                  className={`relative overflow-hidden select-none ${image ? 'cursor-grab' : 'cursor-pointer'} shadow-sm ${dropHover ? 'ring-1 ring-stone-400' : ''}`}
-                  style={{ width: PW, height: PH, background: '#e7e3de', touchAction: 'none' }}
-                  onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-                  onPointerLeave={onPointerCancel} onPointerCancel={onPointerCancel}
-                  onDrop={e => { e.preventDefault(); setDropHover(false); load(e.dataTransfer.files[0]); }}
-                  onDragOver={e => { e.preventDefault(); setDropHover(true); }}
-                  onDragLeave={() => setDropHover(false)}>
-                  <canvas ref={canvasRef} width={CANVAS_W} height={CANVAS_H}
-                    style={{ width: '100%', height: '100%', display: 'block' }} />
-                  {showPanHint && (
-                    <div className="absolute inset-0 flex flex-col items-center justify-end pointer-events-none"
-                      style={{ paddingBottom: `${Math.round(PH * 0.28)}px` }}>
-                      <div className="bg-stone-900/60 text-white text-xs px-4 py-2 tracking-widest"
-                        style={{ letterSpacing: '0.12em' }}>
-                        {t.dragHint}
-                      </div>
-                    </div>
-                  )}
-                  {dropHover && (
-                    <div className="absolute inset-0 flex items-center justify-center bg-stone-900/20">
-                      <span className="text-white text-xs tracking-widest">{t.dropImage}</span>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Desktop caption */}
-              {!isMobile && (
-                <p className="text-xs text-stone-400" style={{ letterSpacing: '0.1em' }}>
-                  {image ? t.captionImage : t.captionEmpty}
-                </p>
-              )}
-            </div>
-
-            {/* Desktop controls panel */}
-            {!isMobile && (
-              <div className="no-scrollbar flex-1 flex flex-col gap-5 overflow-y-auto" style={{height: PH}}>
-                <Section label={t.photo}>
-                  <button onClick={() => fileRef.current?.click()}
-                    className="w-full py-2 border border-stone-300 text-stone-600 text-xs hover:border-stone-500 hover:text-stone-800 transition-colors tracking-widest">
-                    {image ? t.replace : t.upload}
+          {(() => {
+            const video = sourceType === 'video';
+            const saveBtn = (
+              <button className="btn btn-main" style={isMobile ? undefined : { width: '100%', minHeight: 46 }} onClick={video ? exportVideo : exportPng} disabled={isExporting || !image || !fontsReady}>
+                <Icon name="save" size={18} />{isExporting ? t.recording : video ? t.exportVideoBtn : t.exportBtn}
+              </button>
+            );
+            const focus = { onFocus: () => setInputFocused(true), onBlur: () => setInputFocused(false) };
+            const controls = {
+              photo: <div className="photo-tools">
+                <div className="photo-actions">
+                  <button className="btn btn-field" onClick={() => fileRef.current?.click()}><Icon name="photo" size={18} />{sourceType ? t.replace : t.upload}</button>
+                  <button type="button" className="btn btn-bare" aria-label={t.turn} title={t.turn} disabled={!image} onClick={()=>setCrop(prev=>({...prev,angle:wrapDegrees(prev.angle+90)}))}>
+                    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M4 7C7 1 17 1 20 8M20 3v5h-5M4 11h9v10H4zM17 13h3v5h-3"/>
+                    </svg>
                   </button>
-                </Section>
-                <Section label={t.title}>
-                  <input type="text" value={title} onChange={e => setTitle(e.target.value)}
-                    className="w-full border-b border-stone-200 focus:border-stone-600 outline-none py-1 text-stone-800 text-sm bg-transparent transition-colors tracking-widest"
-                    style={{ fontFamily: "'Courier Prime','Courier New',monospace" }}
-                    placeholder={t.titlePh} />
-                </Section>
-                <Section label={t.date}>
-                  <div className="flex items-center gap-3">
-                    <input type="text" value={dateText} onChange={e => setDateText(e.target.value)}
-                      className="flex-1 border-b border-stone-200 focus:border-stone-600 outline-none py-1 text-stone-600 text-xs bg-transparent transition-colors tracking-widest"
-                      style={{ fontFamily: "'Courier Prime','Courier New',monospace" }}
-                      placeholder={t.datePh} />
-                    <button onClick={() => setDateText(AUTO_DATE)}
-                      className="text-xs text-stone-400 hover:text-stone-700 transition-colors tracking-widest flex-shrink-0">
-                      {t.reset}
-                    </button>
-                  </div>
-                </Section>
-                <Section label={t.split} value={`${Math.round(split * 100)} / ${Math.round((1 - split) * 100)}`}>
-                  <input type="range" min="0.2" max="0.75" step="0.01" value={split}
-                    onChange={e => setSplit(parseFloat(e.target.value))} className="mt-1.5" />
-                </Section>
-                <Section label={t.fontSize} value={`${fontSize}px`}>
-                  <input type="range" min="12" max="72" step="1" value={fontSize}
-                    onChange={e => setFontSize(parseInt(e.target.value))} className="mt-1.5" />
-                </Section>
-                <Section label={t.bgColor}>
-                  <ColorPicker color={bgColor} onChange={setBgColor}
-                    onRandom={palette.length > 0 ? randomFromPalette : null}
-                    palette={palette}
-                    label={palette.length > 0 ? t.fromPhoto : t.autoExtracted}
-                    randomLabel={t.random} />
-                  <div className="flex items-center justify-between mt-2">
-                    <span className="text-xs text-stone-400 uppercase" style={{letterSpacing:'0.14em'}}>{t.grad}</span>
-                    <button onClick={() => setGradMode(v => !v)}
-                      className={`text-xs tracking-widest transition-colors ${gradMode ? 'text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>
-                      {gradMode ? t.gradOn : t.gradOff}
-                    </button>
-                  </div>
-                  {gradMode && (
-                    <div className="mt-2">
-                      <ColorPicker color={bgColor2} onChange={setBgColor2}
-                        onRandom={palette.length > 0 ? () => setBgColor2(palette[Math.floor(Math.random()*palette.length)]) : null}
-                        palette={palette} randomLabel={t.random} />
-                    </div>
-                  )}
-                </Section>
-                <Section label={t.textColor} value={textColor ? '' : t.textColorAuto}>
-                  <div className="flex items-center justify-between mt-1">
-                    <button onClick={() => setTextColor(v => v ? null : getTextColor(bgColor))}
-                      className={`text-xs tracking-widest transition-colors ${textColor ? 'text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>
-                      {textColor ? t.textColorManual : t.textColorAuto}
-                    </button>
-                  </div>
-                  {textColor && (
-                    <div className="mt-2">
-                      <ColorPicker color={textColor} onChange={setTextColor} />
-                    </div>
-                  )}
-                </Section>
-                <Section label={t.grain} value={grainEnabled ? `${grainIntensity}` : t.grainOff}>
-                  <div className="flex items-center justify-between mt-1">
-                    <button onClick={() => setGrainEnabled(v => !v)}
-                      className={`text-xs tracking-widest transition-colors ${grainEnabled ? 'text-stone-800' : 'text-stone-400 hover:text-stone-600'}`}>
-                      {grainEnabled ? t.grainOn : t.grainOff}
-                    </button>
-                  </div>
-                  {grainEnabled && (
-                    <input type="range" min="0" max="100" step="1" value={grainIntensity}
-                      onChange={e => setGrainIntensity(parseInt(e.target.value))} className="mt-1.5" />
-                  )}
-                </Section>
-                <div className="pt-3 mt-auto border-t border-stone-200">
-                  <button onClick={sourceType === 'video' ? exportVideo : exportPng} disabled={isExporting}
-                    className="w-full py-3 bg-stone-800 text-stone-50 text-xs tracking-widest hover:bg-stone-900 transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-                    {isExporting ? t.recording : sourceType === 'video' ? t.exportVideoBtn : t.exportBtn}
-                  </button>
-                  <p className="text-xs text-stone-400 text-center mt-1.5">
-                    {sourceType === 'video' ? t.exportVideoNote : t.exportNote}
-                  </p>
+                  <button type="button" className="btn btn-bare" title={t.restore} aria-label={t.restore} onClick={()=>setCrop(initialCrop)} disabled={!image||crop===initialCrop}>{t.resetPhoto}</button>
                 </div>
-              </div>
-            )}
-          </main>
-
-          {/* Mobile: fixed bottom overlay — export row + tab bar + scrollable panel */}
-          {isMobile && (() => {
-            const tabs = [
-              { id: 'photo',    icon: '⊕',  label: t.photo    },
-              { id: 'title',    icon: 'T',   label: t.title    },
-              { id: 'date',     icon: '≡',   label: t.date     },
-              { id: 'split',    icon: '/',   label: t.split    },
-              { id: 'fontSize', icon: 'Aa',  label: t.fontSize },
-              { id: 'color',    icon: '■',   label: t.bgColor  },
-            ];
-            const keyboardOpen = keyboardH > 60 || inputFocused;
-            return (
-              <div style={{position:'fixed', bottom:keyboardH, left:0, right:0, height:bottomH, display:'flex', flexDirection:'column', background:'#fafaf9', zIndex:10, borderTop:'1px solid #e7e5e4'}}>
-                {/* Export row — hidden when keyboard is open */}
-                {!keyboardOpen && (
-                  <div className="px-5 py-3 flex items-center justify-between w-full border-b border-stone-100 bg-stone-50" style={{flexShrink:0}}>
-                    <span className="text-xs text-stone-400" style={{letterSpacing:'0.07em'}}>
-                      {sourceType === 'video' ? t.exportVideoNote : t.exportNote}
-                    </span>
-                    <button onClick={sourceType === 'video' ? exportVideo : exportPng} disabled={isExporting}
-                      className="px-5 py-2 bg-stone-800 text-stone-50 text-xs tracking-widest disabled:opacity-50" style={{flexShrink:0}}>
-                      {isExporting ? t.recording : sourceType === 'video' ? t.exportVideoBtn : t.exportBtn}
-                    </button>
-                  </div>
-                )}
-                {/* Tab bar — hidden when keyboard is open */}
-                {!keyboardOpen && (
-                  <div className="flex w-full border-t border-stone-100 bg-stone-50" style={{flexShrink:0}}>
-                    {tabs.map(tab => (
-                      <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-                        className={`flex-1 flex flex-col items-center py-3 gap-1 transition-colors ${activeTab === tab.id ? 'text-stone-800 border-b-2 border-stone-800' : 'text-stone-400'}`}>
-                        <span className="text-sm leading-none" style={tab.id === 'color' ? {color:bgColor} : {}}>
-                          {tab.icon}
-                        </span>
-                        <span style={{fontSize:'9px', letterSpacing:'0.04em'}}>{tab.label}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {/* Scrollable panel — explicit flex:1 height, overflow-y:scroll for iOS */}
-                <div style={{flex:1, overflowY:'scroll', WebkitOverflowScrolling:'touch', overscrollBehavior:'contain'}}>
-                  <div className="px-4 py-4">
-                    {activeTab === 'photo' && (
-                      <button onClick={() => fileRef.current?.click()}
-                        className="w-full py-2.5 border border-stone-300 text-stone-600 text-xs tracking-widest">
-                        {image ? t.replace : t.upload}
-                      </button>
-                    )}
-                    {activeTab === 'title' && (
-                      <input type="text" value={title} onChange={e => setTitle(e.target.value)} autoFocus
-                        onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)}
-                        className="w-full border-b border-stone-200 focus:border-stone-600 outline-none py-2 text-stone-800 text-sm bg-transparent tracking-widest"
-                        style={{fontFamily:"'Courier Prime','Courier New',monospace"}}
-                        placeholder={t.titlePh} />
-                    )}
-                    {activeTab === 'date' && (
-                      <div className="flex items-center gap-3">
-                        <input type="text" value={dateText} onChange={e => setDateText(e.target.value)} autoFocus
-                          onFocus={() => setInputFocused(true)} onBlur={() => setInputFocused(false)}
-                          className="flex-1 border-b border-stone-200 focus:border-stone-600 outline-none py-2 text-stone-600 text-xs bg-transparent tracking-widest"
-                          style={{fontFamily:"'Courier Prime','Courier New',monospace"}}
-                          placeholder={t.datePh} />
-                        <button onClick={() => setDateText(AUTO_DATE)}
-                          className="text-xs text-stone-400 tracking-widest flex-shrink-0">{t.reset}</button>
-                      </div>
-                    )}
-                    {activeTab === 'split' && (
-                      <Section label={t.split} value={`${Math.round(split*100)} / ${Math.round((1-split)*100)}`}>
-                        <input type="range" min="0.2" max="0.75" step="0.01" value={split}
-                          onChange={e => setSplit(parseFloat(e.target.value))} className="mt-2" />
-                      </Section>
-                    )}
-                    {activeTab === 'fontSize' && (
-                      <Section label={t.fontSize} value={`${fontSize}px`}>
-                        <input type="range" min="12" max="72" step="1" value={fontSize}
-                          onChange={e => setFontSize(parseInt(e.target.value))} className="mt-2" />
-                      </Section>
-                    )}
-                    {activeTab === 'color' && (
-                      <div className="flex flex-col gap-3">
-                        <ColorPicker color={bgColor} onChange={setBgColor}
-                          onRandom={palette.length > 0 ? randomFromPalette : null}
-                          palette={palette}
-                          label={palette.length > 0 ? t.fromPhoto : t.autoExtracted}
-                          randomLabel={t.random} />
-                        <div className="pt-2 border-t border-stone-100">
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="text-xs text-stone-400 uppercase" style={{letterSpacing:'0.14em'}}>{t.grad}</span>
-                            <button onClick={() => setGradMode(v => !v)}
-                              className={`text-xs tracking-widest transition-colors ${gradMode ? 'text-stone-800' : 'text-stone-400'}`}>
-                              {gradMode ? t.gradOn : t.gradOff}
-                            </button>
-                          </div>
-                          {gradMode && (
-                            <ColorPicker color={bgColor2} onChange={setBgColor2}
-                              onRandom={palette.length > 0 ? () => setBgColor2(palette[Math.floor(Math.random()*palette.length)]) : null}
-                              palette={palette} randomLabel={t.random} />
-                          )}
-                        </div>
-                        <div className="pt-2 border-t border-stone-100">
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="text-xs text-stone-400 uppercase" style={{letterSpacing:'0.14em'}}>{t.grain}</span>
-                            <button onClick={() => setGrainEnabled(v => !v)}
-                              className={`text-xs tracking-widest transition-colors ${grainEnabled ? 'text-stone-800' : 'text-stone-400'}`}>
-                              {grainEnabled ? t.grainOn : t.grainOff}
-                            </button>
-                          </div>
-                          {grainEnabled && (
-                            <input type="range" min="0" max="100" step="1" value={grainIntensity}
-                              onChange={e => setGrainIntensity(parseInt(e.target.value))} />
-                          )}
-                        </div>
-                        <div className="pt-2 border-t border-stone-100">
-                          <div className="flex items-center justify-between mb-2">
-                            <span className="text-xs text-stone-400 uppercase" style={{letterSpacing:'0.14em'}}>{t.textColor}</span>
-                            <button onClick={() => setTextColor(v => v ? null : getTextColor(bgColor))}
-                              className={`text-xs tracking-widest transition-colors ${textColor ? 'text-stone-800' : 'text-stone-400'}`}>
-                              {textColor ? t.textColorManual : t.textColorAuto}
-                            </button>
-                          </div>
-                          {textColor && (
-                            <ColorPicker color={textColor} onChange={setTextColor} />
-                          )}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                </div>
+                <label className="sec-top"><span>{t.zoom}</span>
+                  <input type="range" min="100" max="500" step="1" value={Math.round(crop.zoom*100)} disabled={!image} aria-label={t.zoom} aria-valuetext={Math.round(crop.zoom*100)+'%'} onChange={e=>setCrop({...crop,zoom:Number(e.target.value)/100})}/>
+                  <output>{Math.round(crop.zoom*100)}%</output>
+                </label>
+                <label className="sec-top"><span>{t.rotate}</span>
+                  <input type="range" min="-180" max="180" step="1" value={Math.round(crop.angle)} disabled={!image} aria-label={t.rotate} aria-valuetext={Math.round(crop.angle)+'°'} onChange={e=>setCrop({...crop,angle:Number(e.target.value)})}/>
+                  <output>{Math.round(crop.angle)}°</output>
+                </label>
+              </div>,
+              title: <Section label={t.title} action={<Choice label={lang === 'cn' ? '字体' : 'Typeface'} value={typeface} onChange={face => { setTypeface(face); if (face === 'mono') setFontSize(n => Math.min(72, n)); }} options={lang === 'cn' ? [['pen','手写'], ['sans','粗体'], ['serif', '杂志'], ['mono', '打字机']] : [['pen','Pen'], ['sans','Bold'], ['serif','Serif'], ['mono','Mono']]} />}><input className={typeface === 'pen' ? 'field pen-field' : 'field'} type="text" value={title} onChange={e => setTitle(e.target.value)} placeholder={t.titlePh} aria-label={t.title} style={{ fontFamily: typeface === 'mono' ? 'var(--type)' : undefined, fontSize: isMobile ? 16 : 15 }} {...focus} /></Section>,
+              date: <Section label={t.date} action={<button className="btn btn-bare" style={{ minHeight: 26, marginRight: -11 }} onClick={() => setDateText(null)}>{t.reset}</button>}><input className="field date-field" type="text" value={dateText} onChange={e => setDateText(e.target.value)} placeholder={t.datePh} aria-label={t.date} style={{ fontFamily: 'var(--type)', fontSize: isMobile ? 16 : 15 }} {...focus} /></Section>,
+              split: <Section label={t.split} value={`${Math.round(split * 100)} / ${Math.round((1 - split) * 100)}`}><input type="range" min="0.2" max="0.75" step="0.01" value={split} aria-label={t.split} onChange={e => setSplit(parseFloat(e.target.value))} /></Section>,
+              fontSize: <Section label={t.fontSize} value={fontSize}><input type="range" min="12" max={typeface === 'mono' ? 72 : 114} step="1" value={fontSize} aria-label={t.fontSize} onChange={e => setFontSize(parseInt(e.target.value))} /></Section>,
+              color: (
+                <React.Fragment>
+                  <Section label={t.bgColor} value={bgColor.toUpperCase()}><ColorPicker label={t.bgColor} color={bgColor} palette={palette} onChange={setBgColor} onRandom={palette.length ? randomFromPalette : null} randomLabel={t.random} /></Section>
+                  <Section label={t.grad} action={<Switch label={t.grad} on={gradMode} onChange={setGradMode} />}>{gradMode && <ColorPicker label={t.grad} color={bgColor2} palette={palette} onChange={setBgColor2} />}</Section>
+                  <Section label={t.textColor} action={<Choice label={t.textColor} value={textColor ? 'manual' : 'auto'} onChange={v => setTextColor(v === 'auto' ? null : textColor || coverInk(bgColor,gradMode ? bgColor2 : null))} options={[['auto', t.textColorAuto], ['manual', t.textColorManual]]} />}>{textColor && <ColorPicker label={t.textColor} color={textColor} palette={palette} onChange={setTextColor} />}</Section>
+                  <Section label={t.grain} action={<Switch label={t.grain} on={grainEnabled} onChange={setGrainEnabled} />}>{grainEnabled && <input type="range" min="0" max="100" step="1" value={grainIntensity} aria-label={t.grain} onChange={e => setGrainIntensity(parseInt(e.target.value))} />}</Section>
+                </React.Fragment>
+              ),
+            };
+            const card = (
+              <div ref={wrapRef} className="cover-card" style={{ width: PW, height: PH, cursor: image ? 'grab' : 'pointer' }}
+                onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={endPointer}
+                onLostPointerCapture={endPointer} onPointerCancel={endPointer} title={isMobile ? undefined : t.dragHint}
+                onDrop={e => { e.preventDefault(); setDropHover(false); load(e.dataTransfer.files[0]); }}
+                onDragOver={e => { e.preventDefault(); setDropHover(true); }} onDragLeave={() => setDropHover(false)}>
+                <canvas ref={canvasRef} width={CANVAS_W} height={CANVAS_H} style={{ width: '100%', height: '100%', display: 'block' }} />
+                {showPanHint && image && <div className="hint">{isMobile ? t.dragHintTouch : t.dragHint}</div>}
+                {dropHover && <div className="veil">{t.dropImage}</div>}
               </div>
             );
+            const hide = mode !== 'cover';
+            if (!isMobile) return (
+              <main className="cover-page" style={hide ? { display: 'none' } : undefined}>
+                <div>
+                  <div className="stuck">{card}{!isMobile && <img className="clip" src="assets/pin-binderink.webp" alt="" />}</div>
+                  <p className="jot"><i style={{ background: bgColor }} />{t.today} {bgColor.toUpperCase()}</p>
+                </div>
+                <div className="cover-panel glass" style={{ height: Math.max(PH, 460) }}>
+                  <div ref={panelRef} className="cover-scroll no-scrollbar">{Object.entries(controls).map(([k, el]) => <React.Fragment key={k}>{el}</React.Fragment>)}</div>
+                  {saveBtn}
+                  {video && <p className="note text-center" style={{ marginTop: 8 }}>{t.exportVideoNote}</p>}
+                </div>
+              </main>
+            );
+            // Phone: card on top, sheet below. Row and tabs hide while the keyboard is open.
+            const keyboardOpen = keyboardH > 60 || inputFocused;
+            const tabs = [['photo', 'photo', t.photo], ['title', 'text', t.title], ['date', 'calendar', t.date], ['split', 'split', t.split], ['fontSize', 'size', t.fontSize], ['color', 'drop', t.bgColor]];
+            return (
+              <main style={hide ? { display: 'none' } : undefined}>
+                <div className="flex items-center justify-center" style={{ height: darkAreaH }}><div className="stuck">{card}{!isMobile && <img className="clip" src="assets/pin-nickel.webp" alt="" />}</div></div>
+                <div className="sheet glass" style={{ bottom: keyboardH, height: bottomH }}>
+                  {!keyboardOpen && (
+                    <React.Fragment>
+                      <div className="flex items-center justify-between gap-3 flex-shrink-0" style={{ padding: '12px 16px 8px 20px' }}>
+                        <span className="note">{video ? t.exportVideoNote : t.exportNote}</span>{saveBtn}
+                      </div>
+                      <div className="tabs">{tabs.map(([id, icon, label]) => <button key={id} aria-pressed={activeTab === id} onClick={() => setActiveTab(id)}><Icon name={icon} />{label}</button>)}</div>
+                    </React.Fragment>
+                  )}
+                  <div ref={panelRef} style={{ flex: 1, minHeight: 0, overflowY: 'scroll', WebkitOverflowScrolling: 'touch', overscrollBehavior: 'contain', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+                    {controls[activeTab]}
+                  </div>
+                </div>
+              </main>
+            );
           })()}
-
         </div>
       );
     }
